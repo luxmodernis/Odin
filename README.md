@@ -1,5 +1,7 @@
 # ᛟ Odin — L'œil d'Odin
 
+> Odin a sacrifié l'un de ses yeux dans le puits de Mimir pour obtenir une sagesse et une clairvoyance profondes.
+
 Revue de produit en situation réelle : une surcouche posée sur votre site pour signaler les défauts directement sur les pages. Application statique, sans build, sans serveur. Les commentaires sont stockés dans les **Issues GitHub** du dépôt (une issue par commentaire, avec capture et position).
 
 ## Installation sur le site à relire
