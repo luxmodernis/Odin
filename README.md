@@ -22,13 +22,23 @@ Puis ouvrez le site avec `?odin` dans l'adresse (`?odin=off` pour désactiver). 
 - **Vue d'ensemble** (`index.html`) : compilation de tous les commentaires, filtres par statut, page, auteur, export Markdown.
 - **Split** : onglet « Split » de `index.html` (ou bouton Split de la barre) : desktop, portable, tablette, iPhone, Android, petit mobile côte à côte, rotation par appareil. Un commentaire posé dans un cadre apparaît dans les autres.
 
-## Multi-utilisateurs
+## Connexion et invitations (sans serveur)
 
-Chaque relecteur a un compte GitHub et colle un **jeton d'accès personnel** (scope `public_repo`) dans « Connexion ». Il reste dans son navigateur. Les commentaires sont attribués à son compte. La lecture est publique, sans jeton.
+Odin gère lui-même les accès : les relecteurs n'ont **aucun compte** à créer et ne voient jamais GitHub.
+
+**Une seule fois, l'administrateur :**
+
+1. Crée un compte GitHub « robot » (ou utilise un compte existant) ajouté au dépôt, puis un jeton limité à ce dépôt (Issues et Contents en écriture).
+2. Ouvre le hub, onglet **Admin**, colle le jeton et choisit un mot de passe. Odin crée une clé de signature, chiffrée par ce mot de passe dans le navigateur, et publie la clé publique dans `odin-config.json`.
+3. **Sauvegarde la clé admin** (bouton dans l'onglet Admin) : sans elle, impossible d'inviter depuis un autre navigateur.
+
+**Pour chaque relecteur :** onglet Admin → nom, rôle, durée → « Créer l'invitation » → envoyer le lien. La personne l'ouvre et est connectée à Odin sous son nom, sans mot de passe.
+
+**Limites à connaître :** le jeton robot voyage dans le lien d'invitation. Quiconque obtient un lien peut écrire des issues sur ce dépôt, rien d'autre. « Révoquer » bloque l'invitation dans Odin (elle cesse d'ouvrir une session), mais ne retire pas le jeton à qui l'a déjà : pour une coupure totale, changez le jeton robot et renvoyez les invitations. Les noms affichés sont ceux de l'invitation, non vérifiés par GitHub.
 
 ## Hébergement
 
-Publiez ce dépôt avec GitHub Pages (Settings → Pages → branche `main`, dossier racine). Les captures (optionnelles, via html2canvas) sont enregistrées dans `odin-captures/` du dépôt : le jeton doit pouvoir écrire dans le dépôt, sinon le commentaire part sans capture.
+Publiez ce dépôt avec GitHub Pages (Settings → Pages → branche `main`, dossier racine). Les captures (optionnelles, via html2canvas) sont enregistrées dans `odin-captures/` du dépôt : le jeton robot doit pouvoir écrire dans le dépôt, sinon le commentaire part sans capture.
 
 ## Essai local
 

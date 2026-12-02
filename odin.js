@@ -45,7 +45,7 @@
   const curPath = () => location.pathname;
 
   // ---------- GitHub ----------
-  let auth = store.get('odin-auth'); // {token, login, avatar}
+  let auth = null; // session Odin : {name, role, id, token}, issue d'une invitation signée
   async function gh(path, { method = 'GET', body } = {}) {
     const r = await fetch('https://api.github.com' + path, {
       method,
@@ -70,8 +70,8 @@
     let meta; try { meta = JSON.parse(m[1]); } catch (_) { return null; }
     const text = (i.body || '').split('\n\n---\n')[0];
     const img = /!\[Capture\]\((.*?)\)/.exec(i.body || '');
-    return { n: i.number, text, meta, shot: img && img[1], open: i.state === 'open', author: i.user.login,
-      avatar: i.user.avatar_url, url: i.html_url, date: i.created_at, replies: i.comments };
+    return { n: i.number, text, meta, shot: img && img[1], open: i.state === 'open', author: meta.by || i.user.login,
+      url: i.html_url, date: i.created_at, replies: i.comments };
   }
 
   // ---------- État ----------
@@ -125,7 +125,7 @@
     .muted{color:#666;font-size:12px}
     .msg{white-space:pre-wrap;margin:6px 0}
     .who{display:flex;gap:6px;align-items:center;font-weight:600}
-    .who img{width:20px;height:20px;border-radius:50%}
+    .av{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#e5b2b4;color:#000;font-size:11px;font-weight:700}
     .drawer{position:fixed;top:0;right:0;bottom:0;width:340px;max-width:92vw;background:#fff;color:#000;pointer-events:auto;
       box-shadow:-8px 0 30px #0005;display:flex;flex-direction:column}
     .drawer header{padding:12px;border-bottom:1px solid #e5e5e5;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
@@ -195,7 +195,7 @@
         mode === 'comment' ? 'Cliquez sur la page…' : 'Commenter'),
       h('button', { class: panelOpen ? 'on' : '', onclick: () => { panelOpen = !panelOpen; render(); } }, `Liste (${openCount})`),
       HUB && window.top === window ? h('button', { onclick: () => open(HUB + '#view=split&site=' + encodeURIComponent(location.origin + location.pathname), '_blank') }, 'Split') : null,
-      h('button', { onclick: loginCard }, auth ? '@' + auth.login : 'Connexion'),
+      h('button', { onclick: loginCard }, auth ? auth.name : 'Connexion'),
       h('button', { class: 'ghost', title: 'Désactiver Odin', onclick: () => { location.search = (() => { const u = new URLSearchParams(location.search); u.set('odin', 'off'); return u.toString(); })(); } }, '✕')));
     if (panelOpen) layer.append(drawer());
     if (popup) layer.append(popup.el);
@@ -242,32 +242,32 @@
   function loginCard() {
     if (auth) {
       popup = { el: cardAt({ x: innerWidth / 2 - 160, y: innerHeight - 200 },
-        h('h4', {}, 'Connecté : @' + auth.login),
-        h('div', { class: 'row' }, h('button', { onclick: () => { auth = null; store.del('odin-auth'); popup = null; render(); } }, 'Se déconnecter'),
+        h('h4', {}, 'Connecté à Odin : ' + auth.name),
+        h('div', { class: 'muted' }, auth.role === 'admin' ? 'Administrateur' : 'Relecteur'),
+        h('div', { class: 'row' }, h('button', { onclick: () => { auth = null; OdinAuth.logout(); popup = null; render(); } }, 'Se déconnecter'),
           h('button', { onclick: () => { popup = null; render(); } }, 'Fermer'))) };
       return render();
     }
-    const inp = h('input', { type: 'password', placeholder: 'ghp_… ou github_pat_…', autocomplete: 'off' });
-    popup = { el: cardAt({ x: innerWidth / 2 - 160, y: innerHeight - 330 },
-      h('h4', {}, 'Connexion à GitHub'),
-      h('div', { class: 'muted' }, 'Collez un jeton d\'accès personnel (scope « public_repo », ou droit Issues en écriture sur ' + REPO + '). Il reste dans ce navigateur.'),
+    const inp = h('input', { type: 'password', placeholder: 'Collez votre lien d\'invitation', autocomplete: 'off' });
+    popup = { el: cardAt({ x: innerWidth / 2 - 160, y: innerHeight - 310 },
+      h('h4', {}, 'Se connecter à Odin'),
+      h('div', { class: 'muted' }, 'Ouvrez le lien d\'invitation reçu de votre administrateur, ou collez-le ici. Pas de compte à créer.'),
       h('div', { class: 'row' }, inp),
       h('div', { class: 'row' },
-        h('button', { class: 'pri', onclick: async () => {
-          auth = { token: inp.value.trim() };
-          try { const u = await gh('/user'); auth = { token: auth.token, login: u.login, avatar: u.avatar_url }; store.set('odin-auth', auth); popup = null; toast('Bonjour @' + u.login); render(); load(); }
-          catch (e) { auth = null; toast('Jeton refusé : ' + e.message); }
-        } }, 'Se connecter'),
-        h('button', { onclick: () => open('https://github.com/settings/tokens/new?scopes=public_repo&description=Odin', '_blank') }, 'Créer un jeton'),
+        h('button', { class: 'pri', onclick: () => signIn(inp.value) }, 'Se connecter'),
         h('button', { onclick: () => { popup = null; render(); } }, 'Annuler'))) };
     render();
+  }
+  async function signIn(str) {
+    try { auth = await OdinAuth.login(str); popup = null; toast('Bienvenue ' + auth.name); render(); load(); }
+    catch (e) { toast(e.message); }
   }
 
   async function openThread(i, p) {
     const body = h('div', { class: 'muted' }, 'Chargement…');
     const reply = h('textarea', { rows: 2, placeholder: 'Répondre…' });
     popup = { el: cardAt(p,
-      h('div', { class: 'who' }, h('img', { src: i.avatar, alt: '' }), '@' + i.author, i.meta.global ? h('span', { class: 'tag' }, 'Global') : null, ' #' + i.n),
+      h('div', { class: 'who' }, h('span', { class: 'av' }, (i.author[0] || '?').toUpperCase()), i.author, i.meta.global ? h('span', { class: 'tag' }, 'Global') : null, ' #' + i.n),
       h('div', { class: 'msg' }, i.text),
       i.shot ? h('img', { class: 'shot', src: i.shot, alt: 'Capture' }) : null,
       h('div', { class: 'muted' }, `${i.meta.vw}×${i.meta.vh} · ${i.open ? 'Ouvert' : 'Résolu'}`),
@@ -275,7 +275,7 @@
       auth ? [reply, h('div', { class: 'row' },
         h('button', { class: 'pri', onclick: async () => {
           if (!reply.value.trim()) return;
-          try { await gh(`/repos/${REPO}/issues/${i.n}/comments`, { method: 'POST', body: { body: reply.value.trim() } }); openThread(i, p); }
+          try { await gh(`/repos/${REPO}/issues/${i.n}/comments`, { method: 'POST', body: { body: `<!--by:${auth.name.replace(/[<>]/g, '')}-->\n` + reply.value.trim() } }); openThread(i, p); }
           catch (e) { toast(e.message); }
         } }, 'Répondre'),
         h('button', { onclick: async () => {
@@ -286,7 +286,7 @@
     render();
     try {
       const cs = i.replies ? await gh(`/repos/${REPO}/issues/${i.n}/comments`) : [];
-      body.replaceChildren(...cs.map((c) => h('div', { class: 'msg' }, h('b', {}, '@' + c.user.login + ' : '), c.body)));
+      body.replaceChildren(...cs.map((c) => { const m = /^<!--by:(.*?)-->\n?/.exec(c.body); return h('div', { class: 'msg' }, h('b', {}, (m ? m[1] : c.user.login) + ' : '), m ? c.body.slice(m[0].length) : c.body); }));
     } catch (_) { body.textContent = ''; }
   }
 
@@ -310,9 +310,9 @@
         let shot = null;
         if (shotBox.checked) shot = await capture(pos).catch((err) => (toast('Capture ignorée : ' + err.message), null));
         const meta = { v: 1, path: curPath(), sel: pos.sel, ox: +pos.ox.toFixed(4), oy: +pos.oy.toFixed(4), px: +pos.px.toFixed(4), py: Math.round(pos.py),
-          vw: innerWidth, vh: innerHeight, ua: navigator.userAgent, global: isGlobal };
+          vw: innerWidth, vh: innerHeight, ua: navigator.userAgent, global: isGlobal, by: auth.name };
         const bodyTxt = `${text}\n\n---\n📍 Page \`${meta.path}\` · élément \`${meta.sel || 'n/a'}\` · écran ${meta.vw}×${meta.vh}${isGlobal ? '\n🌐 **À appliquer partout sur le site.**' : ''}\n${location.href}\n` +
-          (shot ? `\n![Capture](${shot})\n` : '') + `\n<!-- odin:${JSON.stringify(meta)} -->`;
+          (shot ? `\n![Capture](${shot})\n` : '') + `\n<!-- odin:${JSON.stringify(meta).replace(/>/g, '\\u003e')} -->`;
         const title = `${MARK} ${isGlobal ? '[Global] ' : ''}${text.split('\n')[0].slice(0, 70)}`;
         await gh(`/repos/${REPO}/issues`, { method: 'POST', body: { title, body: bodyTxt, labels: ['odin'].concat(isGlobal ? ['odin:global'] : []) } });
         popup = null; setMode('view'); await load(); broadcast(); toast('Commentaire publié.');
@@ -359,6 +359,19 @@
   addEventListener('message', (e) => { if (e.data && e.data.odin === 'refresh') load(); });
   setInterval(() => { if (auth && !popup && document.visibilityState === 'visible') load(); }, 60000);
 
-  const start = () => { document.body.append(host); render(); load(); };
+  const start = async () => {
+    document.body.append(host); render();
+    try { await loadScript(new URL('odin-auth.js', script.src).href); } catch (_) { toast('Connexion Odin indisponible.'); load(); return; }
+    const inv = /odin-invite=[\w.\-]+/.exec(location.hash);
+    if (inv) {
+      history.replaceState(null, '', location.pathname + location.search);
+      await signIn(inv[0]);
+    } else {
+      auth = await OdinAuth.current();
+      if (!auth && OdinAuth.lastError) toast(OdinAuth.lastError);
+      render();
+    }
+    load();
+  };
   if (document.body) start(); else addEventListener('DOMContentLoaded', start);
 })();
