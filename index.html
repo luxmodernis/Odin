@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Odin — revue de produit</title>
+<style>
+  :root{--bg:#fbf6ea;--panel:#fffdf8;--ink:#201a14;--mut:#7a6f60;--line:#e4d9c3;--acc:#e0b04a;--dark:#14110f;--red:#d9482b;--blue:#3a6fd9}
+  @media (prefers-color-scheme:dark){:root{--bg:#14110f;--panel:#1d1915;--ink:#f3ead7;--mut:#9a8f7e;--line:#352d25}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+  header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 16px;background:var(--dark);color:#f3ead7}
+  header b{color:var(--acc);font-size:18px;margin-right:6px}
+  input,select{border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--panel);color:var(--ink);font:inherit}
+  header input{background:#2a2420;color:#f3ead7;border-color:#3a322b}
+  button{cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:7px 12px;background:var(--panel);color:var(--ink);font:inherit}
+  button.on,button.pri{background:var(--acc);color:#14110f;border-color:var(--acc);font-weight:600}
+  header button{background:#2a2420;color:#f3ead7;border-color:#3a322b}
+  header button.on{background:var(--acc);color:#14110f}
+  nav{display:flex;gap:6px;margin-left:auto}
+  main{padding:16px;max-width:1200px;margin:0 auto}
+  main.wide{max-width:none}
+  .stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 14px}
+  .stat b{display:block;font-size:22px}
+  .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  h3{margin:18px 0 6px;font-size:15px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px;display:grid;grid-template-columns:1fr auto;gap:10px}
+  .card.done{opacity:.55}
+  .who{display:flex;align-items:center;gap:6px;font-weight:600}
+  .who img{width:20px;height:20px;border-radius:50%}
+  .mut{color:var(--mut);font-size:12px}
+  .msg{white-space:pre-wrap;margin:6px 0}
+  .tag{background:var(--blue);color:#fff;border-radius:6px;padding:0 6px;font-size:11px}
+  .thumb{width:160px;border-radius:8px;border:1px solid var(--line)}
+  .actions{display:flex;flex-direction:column;gap:6px}
+  .empty{padding:30px;text-align:center;color:var(--mut)}
+  /* split */
+  .devs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+  .stage{display:flex;gap:18px;align-items:flex-start;justify-content:center;overflow:auto;padding-bottom:20px}
+  .frame{flex:none}
+  .frame .lbl{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--mut);margin-bottom:4px}
+  .frame .lbl button{padding:2px 8px;font-size:12px}
+  .frame .box{overflow:hidden;border-radius:10px;border:1px solid var(--line);background:#fff;box-shadow:0 4px 16px #0003}
+  .frame iframe{border:0;transform-origin:top left;display:block;background:#fff}
+  @media (max-width:700px){nav{margin-left:0}.card{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <b>ᛟ Odin</b>
+  <input id="repo" size="22" placeholder="organisation/dépôt" title="Dépôt GitHub qui stocke les commentaires">
+  <input id="site" size="34" placeholder="https://votre-site.fr/" title="Adresse du site à relire">
+  <button id="login"></button>
+  <nav><button data-view="overview">Vue d'ensemble</button><button data-view="split">Split</button></nav>
+</header>
+<main id="main"></main>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const h = (tag, props = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else if (k === 'value') e.value = v; else if (v !== false && v != null) e.setAttribute(k, v);
+    }
+    for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(k));
+    return e;
+  };
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
+    del(k) { try { localStorage.removeItem(k); } catch (_) {} },
+  };
+
+  // ---- État / config ----
+  const hp = new URLSearchParams(location.hash.slice(1));
+  let repo = hp.get('repo') || store.get('odin-repo') || 'luxmodernis/Odin';
+  let site = hp.get('site') || store.get('odin-site') || '';
+  let view = hp.get('view') || 'overview';
+  let auth = store.get('odin-auth');
+  let issues = [];
+  const F = { status: 'open', page: '', author: '', scope: '' };
+  const DEVICES = [
+    { id: 'desktop', name: 'Desktop', w: 1440, h: 900 },
+    { id: 'laptop', name: 'Portable', w: 1280, h: 720 },
+    { id: 'tablet', name: 'Tablette', w: 768, h: 1024 },
+    { id: 'iphone', name: 'iPhone', w: 390, h: 844 },
+    { id: 'android', name: 'Android', w: 412, h: 915 },
+    { id: 'small', name: 'Petit mobile', w: 360, h: 640 },
+  ];
+  let picked = store.get('odin-devices') || ['desktop', 'iphone'];
+  let rotated = {};
+
+  const sync = () => {
+    store.set('odin-repo', repo); store.set('odin-site', site);
+    const p = new URLSearchParams({ view, repo, ...(site ? { site } : {}) });
+    history.replaceState(null, '', '#' + p);
+    document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
+    $('#login').textContent = auth ? '@' + auth.login + ' (quitter)' : 'Connexion GitHub';
+    $('#repo').value = repo; $('#site').value = site;
+  };
+
+  // ---- GitHub ----
+  async function gh(path, opt = {}) {
+    const r = await fetch('https://api.github.com' + path, {
+      method: opt.method || 'GET',
+      headers: { Accept: 'application/vnd.github+json', ...(auth ? { Authorization: 'Bearer ' + auth.token } : {}), ...(opt.body ? { 'Content-Type': 'application/json' } : {}) },
+      body: opt.body ? JSON.stringify(opt.body) : undefined,
+    });
+    if (!r.ok) { const t = await r.json().catch(() => ({})); throw new Error(t.message || r.status); }
+    return r.json();
+  }
+  function parse(i) {
+    if (i.pull_request || !i.title.startsWith('[Odin]')) return null;
+    const m = /<!-- odin:(.*?) -->/s.exec(i.body || ''); if (!m) return null;
+    let meta; try { meta = JSON.parse(m[1]); } catch (_) { return null; }
+    const img = /!\[Capture\]\((.*?)\)/.exec(i.body || '');
+    return { n: i.number, text: (i.body || '').split('\n\n---\n')[0], meta, shot: img && img[1], open: i.state === 'open',
+      author: i.user.login, avatar: i.user.avatar_url, url: i.html_url, date: i.created_at, replies: i.comments };
+  }
+  async function load() {
+    $('#main').replaceChildren(h('div', { class: 'empty' }, 'Chargement…'));
+    try {
+      let all = [];
+      for (let p = 1; p <= 10; p++) {
+        const page = await gh(`/repos/${repo}/issues?state=all&per_page=100&page=${p}`);
+        all.push(...page); if (page.length < 100) break;
+      }
+      issues = all.map(parse).filter(Boolean);
+    } catch (e) { issues = []; $('#main').replaceChildren(h('div', { class: 'empty' }, 'Impossible de lire ' + repo + ' : ' + e.message)); return; }
+    show();
+  }
+
+  // ---- Vue d'ensemble ----
+  function overview() {
+    const main = $('#main'); main.className = '';
+    const pages = [...new Set(issues.map((i) => i.meta.path))].sort();
+    const authors = [...new Set(issues.map((i) => i.author))].sort();
+    const list = issues.filter((i) =>
+      (F.status === 'all' || (F.status === 'open') === i.open) && (!F.page || i.meta.path === F.page) &&
+      (!F.author || i.author === F.author) && (!F.scope || (F.scope === 'global') === !!i.meta.global));
+    const sel = (key, opts, label) => h('select', { onchange: (e) => { F[key] = e.target.value; overview(); } },
+      opts.map(([v, t]) => h('option', { value: v, ...(F[key] === v ? { selected: '' } : {}) }, t)));
+    const count = (f) => issues.filter(f).length;
+    const frag = [
+      h('div', { class: 'stats' },
+        h('div', { class: 'stat' }, h('b', {}, '' + count((i) => i.open)), 'ouverts'),
+        h('div', { class: 'stat' }, h('b', {}, '' + count((i) => !i.open)), 'résolus'),
+        h('div', { class: 'stat' }, h('b', {}, '' + count((i) => i.open && i.meta.global)), 'globaux ouverts'),
+        h('div', { class: 'stat' }, h('b', {}, '' + authors.length), 'relecteurs')),
+      h('div', { class: 'filters' },
+        sel('status', [['open', 'Ouverts'], ['closed', 'Résolus'], ['all', 'Tous']]),
+        sel('scope', [['', 'Locaux + globaux'], ['global', 'Globaux seulement'], ['local', 'Locaux seulement']]),
+        sel('page', [['', 'Toutes les pages'], ...pages.map((p) => [p, p])]),
+        sel('author', [['', 'Tous les auteurs'], ...authors.map((a) => [a, '@' + a])]),
+        h('button', { onclick: load }, '↻ Actualiser'),
+        h('button', { onclick: () => exportMd(list) }, 'Exporter en Markdown')),
+    ];
+    if (!list.length) frag.push(h('div', { class: 'empty' }, issues.length ? 'Aucun commentaire pour ces filtres.' : 'Aucun commentaire pour le moment. Ouvrez votre site avec ?odin pour en ajouter.'));
+    const byPage = {};
+    list.forEach((i) => (byPage[i.meta.path] ||= []).push(i));
+    for (const [p, items] of Object.entries(byPage).sort()) {
+      frag.push(h('h3', {}, p + ' ', h('span', { class: 'mut' }, `(${items.length})`)));
+      for (const i of items) frag.push(h('div', { class: 'card' + (i.open ? '' : ' done') },
+        h('div', {},
+          h('div', { class: 'who' }, h('img', { src: i.avatar, alt: '' }), '@' + i.author, ' #' + i.n, i.meta.global ? h('span', { class: 'tag' }, 'Global') : null),
+          h('div', { class: 'msg' }, i.text),
+          i.shot ? h('a', { href: i.shot, target: '_blank' }, h('img', { class: 'thumb', src: i.shot, alt: 'Capture' })) : null,
+          h('div', { class: 'mut' }, `${i.meta.vw}×${i.meta.vh} · ${i.meta.sel || 'position libre'} · ${new Date(i.date).toLocaleDateString('fr-FR')} · ${i.replies} réponse(s)`)),
+        h('div', { class: 'actions' },
+          site ? h('a', { href: pageUrl(i.meta.path) + '?odin', target: '_blank' }, h('button', {}, 'Voir sur le site')) : null,
+          h('a', { href: i.url, target: '_blank' }, h('button', {}, 'GitHub')),
+          auth ? h('button', { onclick: () => toggle(i) }, i.open ? 'Résoudre' : 'Rouvrir') : null)));
+    }
+    main.replaceChildren(...frag);
+  }
+  function pageUrl(path) { try { return new URL(path, site).href; } catch (_) { return site; } }
+  async function toggle(i) {
+    try { await gh(`/repos/${repo}/issues/${i.n}`, { method: 'PATCH', body: { state: i.open ? 'closed' : 'open' } }); i.open = !i.open; overview(); }
+    catch (e) { alert('Échec : ' + e.message); }
+  }
+  function exportMd(list) {
+    const md = '# Revue Odin\n\n' + list.map((i) => `- [${i.open ? ' ' : 'x'}] **#${i.n}** ${i.meta.global ? '🌐 ' : ''}\`${i.meta.path}\` — ${i.text.replace(/\n/g, ' ')} (@${i.author})`).join('\n');
+    const a = h('a', { href: URL.createObjectURL(new Blob([md], { type: 'text/markdown' })), download: 'revue-odin.md' });
+    a.click();
+  }
+
+  // ---- Split ----
+  function split() {
+    const main = $('#main'); main.className = 'wide';
+    if (!site) { main.replaceChildren(h('div', { class: 'empty' }, 'Saisissez l\'adresse du site en haut pour afficher le split.')); return; }
+    let src; try { const u = new URL(site); u.searchParams.set('odin', '1'); src = u.href; } catch (_) { main.replaceChildren(h('div', { class: 'empty' }, 'Adresse invalide.')); return; }
+    const devs = DEVICES.filter((d) => picked.includes(d.id));
+    const bar = h('div', { class: 'devs' }, 'Appareils :',
+      DEVICES.map((d) => h('button', { class: picked.includes(d.id) ? 'on' : '', onclick: () => {
+        picked = picked.includes(d.id) ? picked.filter((x) => x !== d.id) : [...picked, d.id]; store.set('odin-devices', picked); split(); } }, `${d.name} ${d.w}`)),
+      h('button', { onclick: () => document.querySelectorAll('iframe').forEach((f) => f.src = f.src) }, '↻ Recharger'));
+    const sized = devs.map((d) => rotated[d.id] ? { ...d, w: d.h, h: d.w, rot: 1 } : d);
+    const availW = innerWidth - 32 - 18 * Math.max(0, sized.length - 1);
+    const availH = innerHeight - 190;
+    const k = sized.length ? Math.min(1, availW / sized.reduce((a, d) => a + d.w, 0), availH / Math.max(...sized.map((d) => d.h))) : 1;
+    const stage = h('div', { class: 'stage' }, sized.map((d) => h('div', { class: 'frame' },
+      h('div', { class: 'lbl', style: `width:${d.w * k}px` }, h('span', {}, `${d.name} · ${d.w}×${d.h}`),
+        h('button', { onclick: () => { rotated[d.id] = !rotated[d.id]; split(); } }, '⟳')),
+      h('div', { class: 'box', style: `width:${d.w * k}px;height:${d.h * k}px` },
+        h('iframe', { src, title: d.name, style: `width:${d.w}px;height:${d.h}px;transform:scale(${k})` })))));
+    main.replaceChildren(bar, devs.length ? stage : h('div', { class: 'empty' }, 'Choisissez au moins un appareil.'),
+      h('div', { class: 'mut', style: 'text-align:center' }, 'Le script Odin doit être installé sur le site. Un commentaire posé dans un cadre apparaît dans les autres après actualisation automatique.'));
+  }
+  // relais : un cadre signale un nouveau commentaire → on prévient les autres
+  addEventListener('message', (e) => {
+    if (e.data && e.data.odin === 'refresh') document.querySelectorAll('iframe').forEach((f) => { if (f.contentWindow !== e.source) f.contentWindow.postMessage({ odin: 'refresh' }, '*'); });
+  });
+  addEventListener('resize', () => { if (view === 'split') split(); });
+
+  // ---- Navigation ----
+  function show() { sync(); view === 'split' ? split() : overview(); }
+  document.querySelectorAll('nav button').forEach((b) => b.onclick = () => { view = b.dataset.view; show(); });
+  $('#repo').onchange = (e) => { repo = e.target.value.trim(); sync(); load(); };
+  $('#site').onchange = (e) => { site = e.target.value.trim(); show(); };
+  $('#login').onclick = async () => {
+    if (auth) { auth = null; store.del('odin-auth'); return show(); }
+    const t = prompt('Jeton d\'accès personnel GitHub (scope public_repo). Il reste dans ce navigateur.\nCréer un jeton : https://github.com/settings/tokens/new?scopes=public_repo&description=Odin');
+    if (!t) return;
+    auth = { token: t.trim() };
+    try { const u = await gh('/user'); auth = { token: auth.token, login: u.login, avatar: u.avatar_url }; store.set('odin-auth', auth); }
+    catch (e) { auth = null; alert('Jeton refusé : ' + e.message); }
+    show();
+  };
+
+  sync();
+  if (view === 'split') show();
+  load().then(() => view === 'split' && show());
+})();
+</script>
+</body>
+</html>

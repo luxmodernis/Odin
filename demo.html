@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Site de démonstration — Odin</title>
+<style>
+  body{font:16px/1.5 system-ui,sans-serif;margin:0;color:#222}
+  nav{display:flex;gap:16px;padding:16px 24px;background:#222;color:#fff;flex-wrap:wrap}
+  .hero{padding:60px 24px;background:#f3e9d2}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;padding:24px}
+  .box{background:#eee;padding:20px;border-radius:8px}
+  button.cta{padding:12px 20px;border:0;background:#c0392b;color:#fff;border-radius:6px}
+</style>
+</head>
+<body>
+<nav><b>MaBoutique</b><span>Accueil</span><span>Produits</span><span>Contact</span></nav>
+<section class="hero"><h1>Bienvenue</h1><p>Page de test : ajoutez <code>?odin</code> à l'adresse puis cliquez sur « Commenter ».</p><button class="cta">Acheter</button></section>
+<section class="grid"><div class="box">Produit A</div><div class="box">Produit B</div><div class="box">Produit C</div></section>
+<script src="odin.js" data-repo="luxmodernis/Odin"></script>
+</body>
+</html>
