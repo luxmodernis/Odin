@@ -103,41 +103,41 @@
     :host{all:initial}
     *{box-sizing:border-box;font:13px/1.4 system-ui,-apple-system,Segoe UI,sans-serif}
     .bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:4px;align-items:center;
-      background:#14110f;color:#f3ead7;padding:6px;border-radius:12px;box-shadow:0 6px 24px #0006;pointer-events:auto;max-width:96vw;flex-wrap:wrap;justify-content:center}
-    .bar b{padding:0 8px;color:#e0b04a;font-size:14px}
-    button{cursor:pointer;border:0;border-radius:8px;padding:7px 11px;background:#2a2420;color:#f3ead7}
-    button:hover{background:#3a322b}
-    button.on{background:#e0b04a;color:#14110f;font-weight:600}
-    button.pri{background:#e0b04a;color:#14110f;font-weight:600}
-    button.ghost{background:transparent;color:#8a7f70}
+      background:#000;color:#fff;padding:6px;border-radius:12px;box-shadow:0 6px 24px #0006;pointer-events:auto;max-width:96vw;flex-wrap:wrap;justify-content:center}
+    .bar b{padding:0 8px;color:#ff3d9a;font-size:14px}
+    button{cursor:pointer;border:0;border-radius:8px;padding:7px 11px;background:#1a1a1a;color:#fff}
+    button:hover{background:#2c2c2c}
+    button.on{background:#ff3d9a;color:#000;font-weight:600}
+    button.pri{background:#ff3d9a;color:#000;font-weight:600}
+    button.ghost{background:transparent;color:#999}
     .pin{position:fixed;width:26px;height:26px;margin:-26px 0 0 -13px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);
-      background:#d9482b;color:#fff;display:grid;place-items:center;pointer-events:auto;cursor:pointer;border:2px solid #fff;box-shadow:0 2px 8px #0007}
+      background:#ff3d9a;color:#fff;display:grid;place-items:center;pointer-events:auto;cursor:pointer;border:2px solid #fff;box-shadow:0 2px 8px #0007}
     .pin span{transform:rotate(45deg);font-size:10px;font-weight:700}
-    .pin.done{background:#6f8a5a}.pin.glob{background:#3a6fd9}
-    .card{position:fixed;width:320px;max-width:94vw;background:#fffdf8;color:#201a14;border-radius:12px;padding:12px;
+    .pin.done{background:#999}.pin.glob{background:#000}
+    .card{position:fixed;width:320px;max-width:94vw;background:#fff;color:#000;border-radius:12px;padding:12px;
       box-shadow:0 10px 36px #0006;pointer-events:auto;max-height:80vh;overflow:auto}
     .card h4{margin:0 0 8px;font-size:13px}
-    textarea,input{width:100%;border:1px solid #cdbfa6;border-radius:8px;padding:8px;background:#fff;color:#201a14;resize:vertical}
+    textarea,input{width:100%;border:1px solid #ccc;border-radius:8px;padding:8px;background:#fff;color:#000;resize:vertical}
     .row{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center}
-    .card button{background:#ece3d1;color:#201a14}
-    .card button.pri{background:#e0b04a}
-    .card button.glob{background:#3a6fd9;color:#fff}
-    .muted{color:#7a6f60;font-size:12px}
+    .card button{background:#f1f1f1;color:#000}
+    .card button.pri{background:#ff3d9a}
+    .card button.glob{background:#000;color:#fff}
+    .muted{color:#666;font-size:12px}
     .msg{white-space:pre-wrap;margin:6px 0}
     .who{display:flex;gap:6px;align-items:center;font-weight:600}
     .who img{width:20px;height:20px;border-radius:50%}
-    .drawer{position:fixed;top:0;right:0;bottom:0;width:340px;max-width:92vw;background:#fffdf8;color:#201a14;pointer-events:auto;
+    .drawer{position:fixed;top:0;right:0;bottom:0;width:340px;max-width:92vw;background:#fff;color:#000;pointer-events:auto;
       box-shadow:-8px 0 30px #0005;display:flex;flex-direction:column}
-    .drawer header{padding:12px;border-bottom:1px solid #e4d9c3;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-    .drawer header button{background:#ece3d1;color:#201a14}
-    .drawer header button.on{background:#e0b04a}
+    .drawer header{padding:12px;border-bottom:1px solid #e5e5e5;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+    .drawer header button{background:#f1f1f1;color:#000}
+    .drawer header button.on{background:#ff3d9a}
     .list{overflow:auto;flex:1}
-    .item{padding:10px 12px;border-bottom:1px solid #efe7d6;cursor:pointer}
-    .item:hover{background:#f6efdf}
+    .item{padding:10px 12px;border-bottom:1px solid #eee;cursor:pointer}
+    .item:hover{background:#fff0f7}
     .item.done{opacity:.55}
-    .tag{display:inline-block;background:#3a6fd9;color:#fff;border-radius:6px;padding:0 6px;font-size:11px;margin-left:4px}
+    .tag{display:inline-block;background:#000;color:#fff;border-radius:6px;padding:0 6px;font-size:11px;margin-left:4px}
     img.shot{width:100%;border-radius:8px;margin-top:6px}
-    .toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:#14110f;color:#f3ead7;padding:8px 14px;border-radius:10px;pointer-events:none}
+    .toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:#000;color:#fff;padding:8px 14px;border-radius:10px;pointer-events:none}
     label{display:flex;gap:6px;align-items:center}
     label input{width:auto}
   `));
@@ -336,7 +336,7 @@
     const c = await window.html2canvas(document.body, { scale: S, useCORS: true, logging: false, ignoreElements: (n) => n === host,
       x: scrollX, y: scrollY, width: innerWidth, height: innerHeight, windowWidth: document.documentElement.clientWidth, windowHeight: innerHeight });
     const g = c.getContext('2d');
-    g.strokeStyle = '#d9482b'; g.lineWidth = 4; g.beginPath(); g.arc(pos.cx * S, pos.cy * S, 16, 0, 7); g.stroke();
+    g.strokeStyle = '#ff3d9a'; g.lineWidth = 4; g.beginPath(); g.arc(pos.cx * S, pos.cy * S, 16, 0, 7); g.stroke();
     const b64 = c.toDataURL('image/jpeg', 0.6).split(',')[1];
     const path = `odin-captures/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
     const res = await gh(`/repos/${REPO}/contents/${path}`, { method: 'PUT', body: { message: 'Odin : capture', content: b64 } });
