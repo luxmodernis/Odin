@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "pub": {
+    "crv": "P-256",
+    "ext": true,
+    "key_ops": [
+      "verify"
+    ],
+    "kty": "EC",
+    "x": "G51MFf-3nSyikA1NPHXabG-yJHJdsX6dNYm9KcyxF60",
+    "y": "nUNpy2uCeWFJ7SEfP8gJAkQTZNXye3Hqr_xvwyOcy9Q"
+  },
+  "revoked": []
+}
