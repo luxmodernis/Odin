@@ -22,6 +22,14 @@
   } catch (_) { active = q.has('odin') && q.get('odin') !== 'off'; }
   if (!active) return;
   window.__odin = true;
+  try { if (q.get('odin-embed') === '1') sessionStorage.setItem('odin-embed', '1'); } catch (_) {}
+  let embedFlag = q.get('odin-embed') === '1'; try { embedFlag = embedFlag || sessionStorage.getItem('odin-embed') === '1'; } catch (_) {}
+  const EMBED = embedFlag && window.parent !== window;          // affiché dans le hub (onglet Affichage)
+  const HUB_ORIGIN = HUB ? new URL(HUB).origin : null;
+  const clsOf = (w) => (w >= 1024 ? 'desktop' : w >= 600 ? 'tablet' : 'mobile');
+  const CLS_NAME = { desktop: 'Desktop', tablet: 'Tablette', mobile: 'Mobile' };
+  let screenInfo = null, pending = null, tempPin = null;
+  const myScreen = () => screenInfo || { cls: clsOf(innerWidth), name: CLS_NAME[clsOf(innerWidth)], w: innerWidth, h: innerHeight };
 
   // ---------- Utilitaires ----------
   const h = (tag, props = {}, ...kids) => {
@@ -84,6 +92,7 @@
   let toastTimer;
 
   async function load() {
+    if (EMBED) { parent.postMessage({ odin: 'refresh' }, '*'); return; }
     try {
       let all = [];
       for (let p = 1; p <= 5; p++) {
@@ -113,6 +122,7 @@
     .pin{color:#000;position:fixed;width:26px;height:26px;margin:-26px 0 0 -13px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);
       background:#e5b2b4;color:#000;display:grid;place-items:center;pointer-events:auto;cursor:pointer;border:2px solid #fff;box-shadow:0 2px 8px #0007}
     .pin span{transform:rotate(45deg);font-size:10px;font-weight:700}
+    .pin.temp{background:#fff;color:#000;border-style:dashed;border-color:#e5b2b4}
     .pin.done{background:#999}.pin.glob{background:#000;color:#fff}
     .card{position:fixed;width:320px;max-width:94vw;background:#fff;color:#000;border-radius:12px;padding:12px;
       box-shadow:0 10px 36px #0006;pointer-events:auto;max-height:80vh;overflow:auto}
@@ -174,7 +184,7 @@
     }
     return { x: meta.px * document.documentElement.scrollWidth - scrollX, y: meta.py - scrollY };
   }
-  const visible = (i) => i.meta.path === curPath() && (showResolved || i.open);
+  const visible = (i) => i.meta.path === curPath() && (showResolved || i.open) && (!i.meta.screen || i.meta.screen.cls === myScreen().cls);
 
   function render() {
     layer.replaceChildren();
@@ -187,17 +197,19 @@
         onclick: (e) => { e.stopPropagation(); openThread(i, p); },
       }, h('span', {}, '' + i.n)));
     }
-    // barre
+    if (tempPin) { const tp = placeOf(tempPin); layer.append(h('div', { class: 'pin temp', style: `left:${tp.x}px;top:${tp.y}px` }, h('span', {}, '+'))); }
+    if (!EMBED) {
     const openCount = issues.filter((i) => i.open).length;
     layer.append(h('div', { class: 'bar' },
       h('b', {}, 'ᛟ Odin'),
       h('button', { class: mode === 'comment' ? 'on' : '', onclick: () => setMode(mode === 'comment' ? 'view' : 'comment') },
         mode === 'comment' ? 'Cliquez sur la page…' : 'Commenter'),
       h('button', { class: panelOpen ? 'on' : '', onclick: () => { panelOpen = !panelOpen; render(); } }, `Liste (${openCount})`),
-      HUB && window.top === window ? h('button', { onclick: () => open(HUB + '#view=split&site=' + encodeURIComponent(location.origin + location.pathname), '_blank') }, 'Split') : null,
+      HUB && window.top === window ? h('button', { onclick: () => open(HUB + '#view=split&site=' + encodeURIComponent(location.origin + location.pathname), '_blank') }, 'Affichage') : null,
       h('button', { onclick: loginCard }, auth ? auth.name : 'Connexion'),
       h('button', { class: 'ghost', title: 'Désactiver Odin', onclick: () => { location.search = (() => { const u = new URLSearchParams(location.search); u.set('odin', 'off'); return u.toString(); })(); } }, '✕')));
     if (panelOpen) layer.append(drawer());
+    }
     if (popup) layer.append(popup.el);
   }
 
@@ -224,7 +236,7 @@
         list.length ? list.map((i) => h('div', { class: 'item' + (i.open ? '' : ' done'), onclick: () => focusIssue(i) },
           h('div', { class: 'who' }, '#' + i.n, i.meta.global ? h('span', { class: 'tag' }, 'Global') : null),
           h('div', {}, i.text.length > 140 ? i.text.slice(0, 140) + '…' : i.text),
-          h('div', { class: 'muted' }, `${i.author} · ${i.meta.path}`)))
+          h('div', { class: 'muted' }, `${i.author} · ${i.meta.screen ? i.meta.screen.name + ' · ' : ''}${i.meta.path}`)))
           : h('div', { class: 'item muted' }, 'Aucun commentaire.')));
   }
   function focusIssue(i) {
@@ -290,15 +302,42 @@
     } catch (_) { body.textContent = ''; }
   }
 
-  function composer(e) {
+  function posOf(e) {
     const el = e.target;
     const r = el.getBoundingClientRect();
-    const pos = {
+    return {
       sel: selectorFor(el),
       ox: r.width ? (e.clientX - r.left) / r.width : 0, oy: r.height ? (e.clientY - r.top) / r.height : 0,
       px: (e.clientX + scrollX) / document.documentElement.scrollWidth, py: e.clientY + scrollY,
       cx: e.clientX, cy: e.clientY,
     };
+  }
+
+  // Publie une issue : le pin est toujours rattaché à un écran (meta.screen).
+  async function publish({ text, isGlobal, withShot, pos }) {
+    const sc = myScreen();
+    let shot = null;
+    if (withShot) shot = await capture(pos).catch((err) => (toast('Capture ignorée : ' + err.message), null));
+    const meta = { v: 1, path: curPath(), sel: pos.sel, ox: +pos.ox.toFixed(4), oy: +pos.oy.toFixed(4), px: +pos.px.toFixed(4), py: Math.round(pos.py),
+      vw: innerWidth, vh: innerHeight, screen: { cls: sc.cls, name: sc.name, w: sc.w, h: sc.h }, ua: navigator.userAgent, global: isGlobal, by: auth.name };
+    const bodyTxt = `${text}\n\n---\n📍 Page \`${meta.path}\` · écran **${sc.name}** ${meta.vw}×${meta.vh} · élément \`${meta.sel || 'n/a'}\`${isGlobal ? '\n🌐 **À appliquer partout sur le site.**' : ''}\n${location.href}\n` +
+      (shot ? `\n![Capture](${shot})\n` : '') + `\n<!-- odin:${JSON.stringify(meta).replace(/>/g, '\\u003e')} -->`;
+    const title = `${MARK} ${isGlobal ? '[Global] ' : ''}${text.split('\n')[0].slice(0, 70)}`;
+    await gh(`/repos/${REPO}/issues`, { method: 'POST', body: { title, body: bodyTxt, labels: ['odin'].concat(isGlobal ? ['odin:global'] : []) } });
+  }
+
+  // Mode intégré au hub : le clic est transmis au panneau de droite du hub.
+  function pick(e) {
+    pending = posOf(e);
+    tempPin = { sel: pending.sel, ox: pending.ox, oy: pending.oy, px: pending.px, py: pending.py };
+    mode = 'view'; document.documentElement.style.cursor = '';
+    render();
+    parent.postMessage({ odin: 'pick', path: curPath() }, '*');
+  }
+
+  function composer(e) {
+    const pos = posOf(e);
+    const sc = myScreen();
     const ta = h('textarea', { rows: 4, placeholder: 'Décrivez le défaut…' });
     const shotBox = h('input', { type: 'checkbox', checked: 'checked' });
     const send = async (isGlobal, btns) => {
@@ -307,14 +346,7 @@
       if (!auth) return toast('Connectez-vous d\'abord.'), loginCard();
       btns.forEach((b) => b.setAttribute('disabled', ''));
       try {
-        let shot = null;
-        if (shotBox.checked) shot = await capture(pos).catch((err) => (toast('Capture ignorée : ' + err.message), null));
-        const meta = { v: 1, path: curPath(), sel: pos.sel, ox: +pos.ox.toFixed(4), oy: +pos.oy.toFixed(4), px: +pos.px.toFixed(4), py: Math.round(pos.py),
-          vw: innerWidth, vh: innerHeight, ua: navigator.userAgent, global: isGlobal, by: auth.name };
-        const bodyTxt = `${text}\n\n---\n📍 Page \`${meta.path}\` · élément \`${meta.sel || 'n/a'}\` · écran ${meta.vw}×${meta.vh}${isGlobal ? '\n🌐 **À appliquer partout sur le site.**' : ''}\n${location.href}\n` +
-          (shot ? `\n![Capture](${shot})\n` : '') + `\n<!-- odin:${JSON.stringify(meta).replace(/>/g, '\\u003e')} -->`;
-        const title = `${MARK} ${isGlobal ? '[Global] ' : ''}${text.split('\n')[0].slice(0, 70)}`;
-        await gh(`/repos/${REPO}/issues`, { method: 'POST', body: { title, body: bodyTxt, labels: ['odin'].concat(isGlobal ? ['odin:global'] : []) } });
+        await publish({ text, isGlobal, withShot: shotBox.checked, pos });
         popup = null; setMode('view'); await load(); broadcast(); toast('Commentaire publié.');
       } catch (err) { toast('Échec : ' + err.message); btns.forEach((b) => b.removeAttribute('disabled')); }
     };
@@ -323,7 +355,8 @@
     const b3 = h('button', { onclick: () => { popup = null; render(); } }, 'Annuler');
     b1.onclick = () => send(false, [b1, b2]); b2.onclick = () => send(true, [b1, b2]);
     popup = { el: cardAt({ x: e.clientX, y: e.clientY },
-      h('h4', {}, 'Nouveau commentaire'), ta,
+      h('h4', {}, 'Nouveau commentaire'),
+      h('div', { class: 'muted' }, `Écran : ${sc.name} ${sc.w}×${sc.h}`), ta,
       h('label', { class: 'muted' }, shotBox, 'Joindre une capture'),
       h('div', { class: 'row' }, b1, b2, b3)) };
     render();
@@ -346,7 +379,7 @@
   // ---------- Événements ----------
   document.addEventListener('click', (e) => {
     if (e.target === host) return;
-    if (mode === 'comment') { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); composer(e); }
+    if (mode === 'comment') { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); EMBED ? pick(e) : composer(e); }
     else if (popup) { popup = null; render(); }
   }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { popup ? (popup = null, render()) : mode === 'comment' && setMode('view'); } });
@@ -356,12 +389,44 @@
   addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(repin); }, { passive: true });
   addEventListener('resize', reflow);
   const broadcast = () => { if (window.parent !== window) parent.postMessage({ odin: 'refresh' }, '*'); };
-  addEventListener('message', (e) => { if (e.data && e.data.odin === 'refresh') load(); });
-  setInterval(() => { if (auth && !popup && document.visibilityState === 'visible') load(); }, 60000);
+  addEventListener('message', async (e) => {
+    const d = e.data; if (!d || !d.odin) return;
+    if (d.odin === 'refresh') { if (!EMBED) load(); return; }
+    if (!EMBED || e.origin !== HUB_ORIGIN) return;           // ordres du hub uniquement
+    if (d.odin === 'init') {
+      screenInfo = d.screen; auth = d.auth; issues = d.issues || []; render();
+      try {
+        const f = JSON.parse(sessionStorage.getItem('odin-focus') || 'null');
+        if (f && f.cls === screenInfo.cls) { sessionStorage.removeItem('odin-focus'); setTimeout(() => focusN(f.n), 400); }
+      } catch (_) {}
+      if (d.mode) setMode('comment');
+    } else if (d.odin === 'issues') { issues = d.issues || []; if (!popup) render(); }
+    else if (d.odin === 'mode') setMode(d.on ? 'comment' : 'view');
+    else if (d.odin === 'cancel') { tempPin = null; pending = null; render(); }
+    else if (d.odin === 'focus') focusN(d.n);
+    else if (d.odin === 'submit') {
+      if (!pending) return parent.postMessage({ odin: 'fail', message: 'Aucun pin posé.' }, '*');
+      if (!auth) return parent.postMessage({ odin: 'fail', message: 'Connexion requise.' }, '*');
+      try {
+        await publish({ text: String(d.text || '').slice(0, 4000), isGlobal: !!d.global, withShot: !!d.shot, pos: pending });
+        tempPin = null; pending = null; render(); parent.postMessage({ odin: 'done' }, '*');
+      } catch (err) { parent.postMessage({ odin: 'fail', message: err.message }, '*'); }
+    }
+  });
+  function focusN(n) {
+    const i = issues.find((x) => x.n === n); if (!i) return;
+    if (i.meta.path !== curPath()) {
+      try { sessionStorage.setItem('odin-focus', JSON.stringify({ n, cls: myScreen().cls })); } catch (_) {}
+      location.href = new URL(i.meta.path, location.origin).href; return;
+    }
+    focusIssue(i);
+  }
+  setInterval(() => { if (!EMBED && auth && !popup && document.visibilityState === 'visible') load(); }, 60000);
 
   const start = async () => {
     document.body.append(host); render();
     if (window.parent !== window) parent.postMessage({ odin: 'ready' }, '*');
+    if (EMBED) return;                                           // le hub envoie session et commentaires
     try { await loadScript(new URL('odin-auth.js', script.src).href); } catch (_) { toast('Connexion Odin indisponible.'); load(); return; }
     const inv = /odin-invite=[\w.\-]+/.exec(location.hash);
     if (inv) {

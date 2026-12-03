@@ -19,8 +19,8 @@ Puis ouvrez le site avec `?odin` dans l'adresse (`?odin=off` pour désactiver). 
 - **Commenter** : cliquez sur le bouton, puis à l'endroit du défaut sur la page. Une épingle numérotée est posée, ancrée sur l'élément cliqué (elle suit la mise en page sur mobile).
 - **Appliquer partout** : dans la fenêtre de commentaire, pour une correction valable sur tout le site (issue marquée « Global »).
 - **Liste** : tous les commentaires de la page, les globaux, ou tous. Réponses et « Marquer résolu » depuis l'épingle.
-- **Vue d'ensemble** (`index.html`) : compilation de tous les commentaires, filtres par statut, page, auteur, export Markdown.
-- **Split** : onglet « Split » de `index.html` (ou bouton Split de la barre) : desktop, portable, tablette, iPhone, Android, petit mobile côte à côte, rotation par appareil. Un commentaire posé dans un cadre apparaît dans les autres.
+- **Tableau de bord** (`index.html`) : compilation de tous les commentaires, filtres par statut, page, auteur, export Markdown.
+- **Affichage** : onglet « Affichage » du hub (ou bouton Affichage de la barre) : desktop, portable, tablette, iPhone, Android, petit mobile côte à côte, rotation par écran. Un panneau **Commentaires** s'ouvre à droite : « Poser un pin », clic sur un élément dans l'un des écrans, texte, Publier ou Appliquer partout. **Chaque pin est rattaché à l'écran** où il est posé (affiché sur son écran, avec filtre Desktop / Tablette / Mobile).
 
 ## Connexion et invitations (sans serveur)
 

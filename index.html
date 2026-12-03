@@ -58,6 +58,13 @@
   .frame .lbl button{padding:2px 8px;font-size:12px}
   .frame .box{overflow:hidden;border-radius:10px;border:1px solid var(--line);background:#fff;box-shadow:0 4px 16px #0003}
   .frame iframe{border:0;transform-origin:top left;display:block;background:#fff}
+  .aff{display:flex;gap:16px;align-items:flex-start}.affmain{flex:1;min-width:0}
+  .side{flex:none;width:340px;position:sticky;top:10px;max-height:calc(100vh - 90px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px;align-content:start}
+  .side textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--panel);color:var(--ink);font:inherit}
+  .side .it{border:1px solid var(--line);border-radius:10px;padding:8px;cursor:pointer}.side .it.done{opacity:.55}.side .it:hover{border-color:var(--acc)}
+  .side .row,.chips{display:flex;gap:6px;flex-wrap:wrap}.side button{padding:4px 9px;font-size:12px}
+  .tag.scr{background:var(--acc);color:#000}.tag{margin-left:4px}
+  @media (max-width:900px){.aff{flex-direction:column}.side{width:100%;position:static;max-height:none}}
   @media (max-width:700px){nav{margin-left:0}#right{margin-left:0}.card{grid-template-columns:1fr}}
 </style>
 </head>
@@ -66,7 +73,7 @@
   <b>ᛟ Odin</b>
   <input id="repo" size="22" placeholder="organisation/dépôt" title="Dépôt GitHub qui stocke les commentaires">
   <input id="site" size="34" placeholder="https://votre-site.fr/" title="Adresse du site à relire">
-  <nav><button data-view="overview">Vue d'ensemble</button><button data-view="split">Split</button></nav>
+  <nav><button data-view="overview">Tableau de bord</button><button data-view="split">Affichage</button></nav>
   <div id="right"><span id="chips"></span><button id="me" class="pri"></button><div id="menu" hidden></div></div>
 </header>
 <main id="main"></main>
@@ -101,12 +108,12 @@
   let issues = [];
   const F = { status: 'open', page: '', author: '', scope: '' };
   const DEVICES = [
-    { id: 'desktop', name: 'Desktop', w: 1440, h: 900 },
-    { id: 'laptop', name: 'Portable', w: 1280, h: 720 },
-    { id: 'tablet', name: 'Tablette', w: 768, h: 1024 },
-    { id: 'iphone', name: 'iPhone', w: 390, h: 844 },
-    { id: 'android', name: 'Android', w: 412, h: 915 },
-    { id: 'small', name: 'Petit mobile', w: 360, h: 640 },
+    { id: 'desktop', cls: 'desktop', name: 'Desktop', w: 1440, h: 900 },
+    { id: 'laptop', cls: 'desktop', name: 'Portable', w: 1280, h: 720 },
+    { id: 'tablet', cls: 'tablet', name: 'Tablette', w: 768, h: 1024 },
+    { id: 'iphone', cls: 'mobile', name: 'iPhone', w: 390, h: 844 },
+    { id: 'android', cls: 'mobile', name: 'Android', w: 412, h: 915 },
+    { id: 'small', cls: 'mobile', name: 'Petit mobile', w: 360, h: 640 },
   ];
   let picked = store.get('odin-devices') || ['desktop', 'iphone'];
   let rotated = {};
@@ -138,8 +145,9 @@
     return { n: i.number, text: (i.body || '').split('\n\n---\n')[0], meta, shot: img && img[1], open: i.state === 'open',
       author: meta.by || i.user.login, url: i.html_url, date: i.created_at, replies: i.comments };
   }
-  async function load() {
-    $('#main').replaceChildren(h('div', { class: 'empty' }, 'Chargement…'));
+  async function load(silent) {
+    silent = silent === true;
+    if (!silent && view === 'overview') $('#main').replaceChildren(h('div', { class: 'empty' }, 'Chargement…'));
     try {
       let all = [];
       for (let p = 1; p <= 10; p++) {
@@ -147,11 +155,14 @@
         all.push(...page); if (page.length < 100) break;
       }
       issues = all.map(parse).filter(Boolean);
-    } catch (e) { issues = []; $('#main').replaceChildren(h('div', { class: 'empty' }, 'Impossible de lire ' + repo + ' : ' + e.message)); return; }
-    show();
+    } catch (e) {
+      if (view === 'overview') $('#main').replaceChildren(h('div', { class: 'empty' }, 'Impossible de lire ' + repo + ' : ' + e.message));
+      return;
+    }
+    if (view === 'overview') overview(); else if (view === 'split') { pushIssues(); renderPanel(); }
   }
 
-  // ---- Vue d'ensemble ----
+  // ---- Tableau de bord ----
   function overview() {
     const main = $('#main'); main.className = '';
     const pages = [...new Set(issues.map((i) => i.meta.path))].sort();
@@ -173,7 +184,7 @@
         sel('scope', [['', 'Locaux + globaux'], ['global', 'Globaux seulement'], ['local', 'Locaux seulement']]),
         sel('page', [['', 'Toutes les pages'], ...pages.map((p) => [p, p])]),
         sel('author', [['', 'Tous les auteurs'], ...authors.map((a) => [a, a])]),
-        h('button', { onclick: load }, '↻ Actualiser'),
+        h('button', { onclick: () => load() }, '↻ Actualiser'),
         h('button', { onclick: () => exportMd(list) }, 'Exporter en Markdown')),
     ];
     if (!list.length) frag.push(h('div', { class: 'empty' }, issues.length ? 'Aucun commentaire pour ces filtres.' : 'Aucun commentaire pour le moment. Ouvrez votre site avec ?odin pour en ajouter.'));
@@ -186,7 +197,7 @@
           h('div', { class: 'who' }, h('span', { class: 'av' }, (i.author[0] || '?').toUpperCase()), i.author, ' #' + i.n, i.meta.global ? h('span', { class: 'tag' }, 'Global') : null),
           h('div', { class: 'msg' }, i.text),
           i.shot ? h('a', { href: i.shot, target: '_blank' }, h('img', { class: 'thumb', src: i.shot, alt: 'Capture' })) : null,
-          h('div', { class: 'mut' }, `${i.meta.vw}×${i.meta.vh} · ${i.meta.sel || 'position libre'} · ${new Date(i.date).toLocaleDateString('fr-FR')} · ${i.replies} réponse(s)`)),
+          h('div', { class: 'mut' }, `${i.meta.screen ? i.meta.screen.name + ' ' : ''}${i.meta.vw}×${i.meta.vh} · ${i.meta.sel || 'position libre'} · ${new Date(i.date).toLocaleDateString('fr-FR')} · ${i.replies} réponse(s)`)),
         h('div', { class: 'actions' },
           site ? h('a', { href: pageUrl(i.meta.path) + '?odin', target: '_blank' }, h('button', {}, 'Voir sur le site')) : null,
           h('a', { href: i.url, target: '_blank' }, h('button', {}, 'GitHub')),
@@ -196,7 +207,7 @@
   }
   function pageUrl(path) { try { return new URL(path, site).href; } catch (_) { return site; } }
   async function toggle(i) {
-    try { await gh(`/repos/${repo}/issues/${i.n}`, { method: 'PATCH', body: { state: i.open ? 'closed' : 'open' } }); i.open = !i.open; overview(); }
+    try { await gh(`/repos/${repo}/issues/${i.n}`, { method: 'PATCH', body: { state: i.open ? 'closed' : 'open' } }); i.open = !i.open; view === 'overview' ? overview() : (pushIssues(), renderPanel()); }
     catch (e) { alert('Échec : ' + e.message); }
   }
   function exportMd(list) {
@@ -205,43 +216,123 @@
     a.click();
   }
 
-  // ---- Split ----
+  // ---- Affichage : écrans + panneau de commentaires à droite ----
+  const ready = new Set();
+  const P = { open: true, mode: false, pending: null, busy: false, cls: '', resolved: false, note: '', draft: '', shot: true };
+  const siteOrigin = () => { try { return new URL(site).origin; } catch (_) { return '*'; } };
+  const frames = () => [...document.querySelectorAll('.stage iframe')];
+  const devOf = (win) => {
+    const f = frames().find((x) => x.contentWindow === win); if (!f) return null;
+    const d = DEVICES.find((x) => x.id === f.dataset.dev);
+    return { id: d.id, cls: d.cls, name: d.name, w: +f.dataset.w, h: +f.dataset.h };
+  };
+  const tell = (win, msg) => { try { win.postMessage(msg, siteOrigin()); } catch (_) {} };
+  const tellAll = (msg) => frames().forEach((f) => tell(f.contentWindow, msg));
+  const authMsg = () => { const e = eff(); return e ? { name: e.name, role: e.role, token: e.token } : null; };
+  const pushIssues = () => tellAll({ odin: 'issues', issues });
+
   function split() {
     const main = $('#main'); main.className = 'wide';
-    if (!site) { main.replaceChildren(h('div', { class: 'empty' }, 'Saisissez l\'adresse du site en haut pour afficher le split.')); return; }
-    let src; try { const u = new URL(site); u.searchParams.set('odin', '1'); src = u.href; } catch (_) { main.replaceChildren(h('div', { class: 'empty' }, 'Adresse invalide.')); return; }
+    if (!site) { main.replaceChildren(h('div', { class: 'empty' }, 'Saisissez l\'adresse du site en haut pour ouvrir l\'affichage.')); return; }
+    let src; try { const u = new URL(site); u.searchParams.set('odin', '1'); u.searchParams.set('odin-embed', '1'); src = u.href; } catch (_) { main.replaceChildren(h('div', { class: 'empty' }, 'Adresse invalide.')); return; }
+    P.pending = null; P.mode = false;
     const devs = DEVICES.filter((d) => picked.includes(d.id));
-    const bar = h('div', { class: 'devs' }, 'Appareils :',
+    const bar = h('div', { class: 'devs' }, 'Écrans :',
       DEVICES.map((d) => h('button', { class: picked.includes(d.id) ? 'on' : '', onclick: () => {
         picked = picked.includes(d.id) ? picked.filter((x) => x !== d.id) : [...picked, d.id]; store.set('odin-devices', picked); split(); } }, `${d.name} ${d.w}`)),
-      h('button', { onclick: () => document.querySelectorAll('iframe').forEach((f) => f.src = f.src) }, '↻ Recharger'));
-    const sized = devs.map((d) => rotated[d.id] ? { ...d, w: d.h, h: d.w, rot: 1 } : d);
-    const availW = innerWidth - 32 - 18 * Math.max(0, sized.length - 1);
+      h('button', { onclick: () => split() }, '↻ Recharger'),
+      h('button', { class: P.open ? 'on' : '', onclick: () => { P.open = !P.open; split(); } }, 'Commentaires'));
+    const sized = devs.map((d) => rotated[d.id] ? { ...d, w: d.h, h: d.w } : d);
+    const availW = innerWidth - 32 - (P.open && innerWidth > 900 ? 356 : 0) - 18 * Math.max(0, sized.length - 1);
     const availH = innerHeight - 190;
     const k = sized.length ? Math.min(1, availW / sized.reduce((a, d) => a + d.w, 0), availH / Math.max(...sized.map((d) => d.h))) : 1;
     const stage = h('div', { class: 'stage' }, sized.map((d) => h('div', { class: 'frame' },
       h('div', { class: 'lbl', style: `width:${d.w * k}px` }, h('span', {}, `${d.name} · ${d.w}×${d.h}`),
         h('button', { onclick: () => { rotated[d.id] = !rotated[d.id]; split(); } }, '⟳')),
       h('div', { class: 'box', style: `width:${d.w * k}px;height:${d.h * k}px` },
-        h('iframe', { src, title: d.name, style: `width:${d.w}px;height:${d.h}px;transform:scale(${k})` })))));
+        h('iframe', { src, title: d.name, 'data-dev': d.id, 'data-w': d.w, 'data-h': d.h, style: `width:${d.w}px;height:${d.h}px;transform:scale(${k})` })))));
+    main.replaceChildren(bar, h('div', { class: 'aff' },
+      h('div', { class: 'affmain' }, devs.length ? stage : h('div', { class: 'empty' }, 'Choisissez au moins un écran.'),
+        h('div', { class: 'mut', style: 'text-align:center' }, 'Le script Odin doit être installé sur le site. Chaque pin est rattaché à l\'écran où vous le posez.')),
+      P.open ? h('aside', { class: 'side', id: 'side' }) : null));
     ready.clear();
     setTimeout(() => stage.querySelectorAll('.box').forEach((bx) => {
       const f = bx.querySelector('iframe');
-      if (!f.contentWindow || !ready.has(f.contentWindow) && bx.isConnected && !bx.querySelector('.block'))
+      if (bx.isConnected && !ready.has(f.contentWindow) && !bx.querySelector('.block'))
         bx.append(h('div', { class: 'block' }, h('b', {}, 'Le site ne s\'affiche pas ici.'),
           h('div', {}, 'Soit le site interdit d\'être affiché dans un cadre (X-Frame-Options / CSP), soit le script Odin n\'y est pas installé, soit l\'adresse est en http alors que ce hub est en https.'),
           h('button', { onclick: () => open(src, '_blank') }, 'Ouvrir le site avec Odin')));
     }), 7000);
-    main.replaceChildren(bar, devs.length ? stage : h('div', { class: 'empty' }, 'Choisissez au moins un appareil.'),
-      h('div', { class: 'mut', style: 'text-align:center' }, 'Le script Odin doit être installé sur le site. Un commentaire posé dans un cadre apparaît dans les autres après actualisation automatique.'));
+    renderPanel();
   }
-  const ready = new Set();
-  // relais : un cadre signale un nouveau commentaire → on prévient les autres
-  addEventListener('message', (e) => {
-    if (e.data && e.data.odin === 'ready') { ready.add(e.source); document.querySelectorAll('.block').forEach((b) => { if (b.parentNode.querySelector('iframe').contentWindow === e.source) b.remove(); }); }
-    if (e.data && e.data.odin === 'refresh') document.querySelectorAll('iframe').forEach((f) => { if (f.contentWindow !== e.source) f.contentWindow.postMessage({ odin: 'refresh' }, '*'); });
+
+  function renderPanel() {
+    const side = $('#side'); if (!side) return;
+    const e = eff();
+    const kids = [h('h3', { style: 'margin:0' }, 'Commentaires')];
+    if (P.note) kids.push(h('div', { class: 'mut', style: 'color:var(--acc)' }, P.note));
+    if (!e) kids.push(h('div', { class: 'mut' }, 'Connectez-vous (bouton rose en haut à droite) pour poser des pins.'));
+    if (P.pending) {
+      const d = P.pending.dev;
+      const ta = h('textarea', { rows: 4, placeholder: 'Décrivez le défaut…', oninput: (ev) => { P.draft = ev.target.value; } }, P.draft);
+      const cb = h('input', { type: 'checkbox', ...(P.shot ? { checked: '' } : {}), onchange: (ev) => { P.shot = ev.target.checked; } });
+      const send = (isGlobal) => {
+        if (!e) { P.note = 'Connectez-vous d\'abord.'; return renderPanel(); }
+        if (!P.draft.trim()) { P.note = 'Écrivez un commentaire.'; return renderPanel(); }
+        P.busy = true; P.note = 'Publication…'; tell(P.pending.win, { odin: 'submit', text: P.draft.trim(), global: isGlobal, shot: P.shot }); renderPanel();
+      };
+      kids.push(h('div', { class: 'cmp' },
+        h('div', {}, h('span', { class: 'tag scr' }, `Écran : ${d.name} ${d.w}×${d.h}`)),
+        ta, h('label', { class: 'mut' }, cb, ' Joindre une capture'),
+        h('div', { class: 'row' },
+          h('button', { class: 'pri', ...(P.busy ? { disabled: '' } : {}), onclick: () => send(false) }, 'Publier'),
+          h('button', { ...(P.busy ? { disabled: '' } : {}), onclick: () => send(true), title: 'Correction valable pour tout le site' }, 'Appliquer partout'),
+          h('button', { onclick: () => { tell(P.pending.win, { odin: 'cancel' }); P.pending = null; P.busy = false; P.note = ''; renderPanel(); } }, 'Annuler'))));
+    } else {
+      kids.push(h('button', { class: P.mode ? 'pri' : '', onclick: () => {
+        if (!e) { P.note = 'Connectez-vous d\'abord.'; return renderPanel(); }
+        P.mode = !P.mode; P.note = ''; tellAll({ odin: 'mode', on: P.mode }); renderPanel(); } },
+        P.mode ? 'Cliquez sur un élément d\'un écran…' : '＋ Poser un pin'));
+    }
+    const chip = (v, t) => h('button', { class: P.cls === v ? 'pri' : '', onclick: () => { P.cls = v; renderPanel(); } }, t);
+    kids.push(h('div', { class: 'chips' }, chip('', 'Tous'), chip('desktop', 'Desktop'), chip('tablet', 'Tablette'), chip('mobile', 'Mobile'),
+      h('button', { class: P.resolved ? 'pri' : '', onclick: () => { P.resolved = !P.resolved; renderPanel(); } }, 'Résolus')));
+    const list = issues.filter((i) => (P.resolved || i.open) && (!P.cls || (i.meta.screen && i.meta.screen.cls === P.cls)));
+    if (!list.length) kids.push(h('div', { class: 'mut' }, 'Aucun commentaire.'));
+    for (const i of list) kids.push(h('div', { class: 'it' + (i.open ? '' : ' done'), onclick: () => focusIssue(i) },
+      h('div', { class: 'who' }, h('span', { class: 'av' }, (i.author[0] || '?').toUpperCase()), i.author, ' #' + i.n,
+        i.meta.screen ? h('span', { class: 'tag scr' }, i.meta.screen.name) : null, i.meta.global ? h('span', { class: 'tag' }, 'Global') : null),
+      h('div', { class: 'msg' }, i.text.length > 160 ? i.text.slice(0, 160) + '…' : i.text),
+      h('div', { class: 'mut' }, i.meta.path),
+      e ? h('button', { onclick: (ev) => { ev.stopPropagation(); toggle(i); } }, i.open ? 'Résoudre' : 'Rouvrir') : null));
+    side.replaceChildren(...kids);
+  }
+
+  function focusIssue(i) {
+    const f = frames().find((x) => !i.meta.screen || DEVICES.find((d) => d.id === x.dataset.dev).cls === i.meta.screen.cls);
+    if (!f) { P.note = 'Affichez l\'écran « ' + i.meta.screen.name + ' » pour voir ce pin.'; return renderPanel(); }
+    P.note = ''; renderPanel(); tell(f.contentWindow, { odin: 'focus', n: i.n });
+  }
+
+  // messages des cadres (identifiés par la fenêtre, jamais par leur origine)
+  addEventListener('message', async (e) => {
+    const d = e.data; if (!d || !d.odin) return;
+    const dev = devOf(e.source); if (!dev) return;
+    if (d.odin === 'ready') {
+      ready.add(e.source);
+      document.querySelectorAll('.block').forEach((b) => { if (b.parentNode.querySelector('iframe').contentWindow === e.source) b.remove(); });
+      tell(e.source, { odin: 'init', screen: { cls: dev.cls, name: dev.name, w: dev.w, h: dev.h }, auth: authMsg(), issues, mode: P.mode });
+    } else if (d.odin === 'pick') {
+      if (P.pending && P.pending.win !== e.source) tell(P.pending.win, { odin: 'cancel' });
+      P.pending = { win: e.source, dev }; P.mode = false; P.draft = ''; P.note = ''; tellAll({ odin: 'mode', on: false }); renderPanel();
+    } else if (d.odin === 'done') {
+      P.pending = null; P.busy = false; P.draft = ''; P.note = 'Commentaire publié.'; await load(true); renderPanel();
+    } else if (d.odin === 'fail') {
+      P.busy = false; P.note = 'Échec : ' + d.message; renderPanel();
+    } else if (d.odin === 'refresh') { await load(true); }
   });
-  addEventListener('resize', () => { if (view === 'split') split(); });
+  addEventListener('resize', () => { if (view === 'split' && !P.pending) split(); });
+  setInterval(() => { if (eff() && document.visibilityState === 'visible' && !P.pending) load(true); }, 60000);
 
   // ---- Navigation ----
   function show() { sync(); view === 'split' ? split() : view === 'admin' ? adminView() : overview(); }
@@ -344,8 +435,8 @@
     if (inv) { history.replaceState(null, '', location.pathname); try { auth = await OdinAuth.login(inv[0]); } catch (e) { alert(e.message); } }
     else auth = await OdinAuth.current();
     sync();
-    if (view === 'split' || view === 'admin') show();
-    load().then(() => view !== 'overview' && show());
+    if (view !== 'overview') show();
+    load();
   })();
 })();
 </script>
