@@ -22,6 +22,17 @@ Puis ouvrez le site avec `?odin` dans l'adresse (`?odin=off` pour désactiver). 
 - **Tableau de bord** (`index.html`) : compilation de tous les commentaires, filtres par statut, page, auteur, export Markdown.
 - **Affichage** : onglet « Affichage » du hub (ou bouton Affichage de la barre) : desktop, portable, tablette, iPhone, Android, petit mobile côte à côte, rotation par écran. Un panneau **Commentaires** s'ouvre à droite : « Poser un pin », clic sur un élément dans l'un des écrans, texte, Publier ou Appliquer partout. **Chaque pin est rattaché à l'écran** où il est posé (affiché sur son écran, avec filtre Desktop / Tablette / Mobile).
 
+## Validation et brief pour Claude
+
+Les modifications ne partent **jamais** directement dans le code. Circuit :
+
+1. Les invités posent leurs commentaires (sur le site avec `?odin`, ou dans l'onglet Affichage). Chaque commentaire arrive **« À valider »**.
+2. L'admin relit dans le **Tableau de bord** (ou le panneau de l'Affichage) et clique **Approuver** ou **Rejeter**. Les invités ne voient pas ces boutons.
+3. **Générer le brief** : un texte structuré (consignes, puis chaque point avec page, écran, élément visé, demande, capture) à copier dans la conversation de votre projet. Décochez « Dans le brief » pour exclure un point.
+4. **Marquer comme envoyés** met les points à « Dans un brief ». Une fois corrigé et déployé, « Résoudre » clôt le commentaire.
+
+Les statuts sont stockés comme étiquettes GitHub (`odin:approved`, `odin:rejected`, `odin:briefed`). Les boutons sont réservés au rôle administrateur dans l'interface, mais le jeton partagé garde la limite décrite ci-dessous.
+
 ## Connexion et invitations (sans serveur)
 
 Odin gère lui-même les accès : les relecteurs n'ont **aucun compte** à créer et ne voient jamais GitHub.

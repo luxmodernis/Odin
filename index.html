@@ -63,7 +63,11 @@
   .side textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--panel);color:var(--ink);font:inherit}
   .side .it{border:1px solid var(--line);border-radius:10px;padding:8px;cursor:pointer}.side .it.done{opacity:.55}.side .it:hover{border-color:var(--acc)}
   .side .row,.chips{display:flex;gap:6px;flex-wrap:wrap}.side button{padding:4px 9px;font-size:12px}
-  .tag.scr{background:var(--acc);color:#000}.tag{margin-left:4px}
+  .tag.scr{background:var(--acc);color:#000}
+  .st-new{background:#777}.st-approved{background:#2e8b57}.st-rejected{background:#a33}.st-briefed{background:#000;box-shadow:inset 0 0 0 1px var(--acc)}
+  .brief{width:100%;min-height:60vh;font:12px/1.5 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--panel);color:var(--ink)}
+  .bar2{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;align-items:center}
+  .ck{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mut)}.tag{margin-left:4px}
   @media (max-width:900px){.aff{flex-direction:column}.side{width:100%;position:static;max-height:none}}
   @media (max-width:700px){nav{margin-left:0}#right{margin-left:0}.card{grid-template-columns:1fr}}
 </style>
@@ -106,7 +110,7 @@
   let admin = null;  // clé admin déverrouillée (mémoire seulement)
   const eff = () => auth || (admin && { name: 'Admin', role: 'admin', token: admin.token });
   let issues = [];
-  const F = { status: 'open', page: '', author: '', scope: '' };
+  const F = { status: 'open', page: '', author: '', scope: '', val: '' };
   const DEVICES = [
     { id: 'desktop', cls: 'desktop', name: 'Desktop', w: 1440, h: 900 },
     { id: 'laptop', cls: 'desktop', name: 'Portable', w: 1280, h: 720 },
@@ -142,9 +146,74 @@
     const m = /<!-- odin:(.*?) -->/s.exec(i.body || ''); if (!m) return null;
     let meta; try { meta = JSON.parse(m[1]); } catch (_) { return null; }
     const img = /!\[Capture\]\((.*?)\)/.exec(i.body || '');
-    return { n: i.number, text: (i.body || '').split('\n\n---\n')[0], meta, shot: img && img[1], open: i.state === 'open',
+    const lab = (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name));
+    const status = lab.includes('odin:rejected') ? 'rejected' : lab.includes('odin:briefed') ? 'briefed' : lab.includes('odin:approved') ? 'approved' : 'new';
+    return { n: i.number, text: (i.body || '').split('\n\n---\n')[0], meta, shot: img && img[1], open: i.state === 'open', labels: lab, status,
       author: meta.by || i.user.login, url: i.html_url, date: i.created_at, replies: i.comments };
   }
+  // ---- Validation par l'admin : à valider → approuvé / rejeté → dans un brief ----
+  const STATUS = { new: 'À valider', approved: 'Approuvé', rejected: 'Rejeté', briefed: 'Dans un brief' };
+  const VAL = ['odin:approved', 'odin:rejected', 'odin:briefed'];
+  const isAdmin = () => { const e = eff(); return !!e && e.role === 'admin'; };
+  const excluded = new Set();   // approuvés décochés : exclus du brief
+  const refresh = () => (view === 'overview' ? overview() : view === 'split' ? (pushIssues(), renderPanel()) : null);
+  async function setStatus(i, st, quiet) {
+    const keep = i.labels.filter((l) => !VAL.includes(l)), next = [...keep, ...(st === 'new' ? [] : ['odin:' + st])];
+    try { await gh(`/repos/${repo}/issues/${i.n}/labels`, { method: 'PUT', body: { labels: next } }); i.labels = next; i.status = st; if (!quiet) refresh(); return true; }
+    catch (e) { alert('Échec : ' + e.message); return false; }
+  }
+  const statusButtons = (i) => !isAdmin() ? [] : (i.status === 'new'
+    ? [h('button', { class: 'pri', onclick: (ev) => { ev.stopPropagation(); setStatus(i, 'approved'); } }, 'Approuver'), h('button', { onclick: (ev) => { ev.stopPropagation(); setStatus(i, 'rejected'); } }, 'Rejeter')]
+    : [h('button', { onclick: (ev) => { ev.stopPropagation(); setStatus(i, 'new'); } }, 'Remettre à valider'),
+       ...(i.status === 'approved' ? [h('button', { onclick: (ev) => { ev.stopPropagation(); setStatus(i, 'rejected'); } }, 'Rejeter')] : [])]);
+
+  function makeBrief(items) {
+    const L = [];
+    const dims = (i) => (i.meta.screen ? `${i.meta.screen.w}×${i.meta.screen.h}` : `${i.meta.vw}×${i.meta.vh}`);
+    const loc = (i) => `${i.meta.screen ? i.meta.screen.name + ' ' : ''}${dims(i)}`;
+    const one = (i) => {
+      L.push(`### #${i.n} — ${loc(i)} · ${i.author}`, '',
+        '- **Demande** : ' + i.text.trim().replace(/\n/g, '\n  '),
+        `- **Élément visé** : ${i.meta.sel ? '`' + i.meta.sel + '`' : 'position libre'}`,
+        `- **Page / route** : \`${i.meta.path}\``,
+        `- **Écran** : ${i.meta.screen ? i.meta.screen.name + ' (' + i.meta.screen.cls + ') ' : ''}${dims(i)}`);
+      if (i.shot) L.push(`- **Capture** : ${i.shot}`);
+      L.push(`- **Commentaire d'origine** : ${i.url}`, '');
+    };
+    L.push('# Brief de modifications — revue Odin', '',
+      `Site : ${site || '(à renseigner)'}`, `Date : ${new Date().toLocaleDateString('fr-FR')}`, `Points approuvés : ${items.length}`, '',
+      '## Consignes', '',
+      '- Applique uniquement les modifications listées ci-dessous, sans toucher au reste.',
+      '- Respecte les règles du projet (`CLAUDE.md` s\'il existe) : propriété des fichiers, textes dans le fichier de textes, aucun contenu en dur.',
+      '- Chaque point donne la page (route), l\'écran concerné, l\'élément visé (sélecteur CSS) et la demande du relecteur. Vérifie que la correction ne dégrade pas les autres tailles d\'écran.',
+      '- Les points « valables partout » se traitent dans les styles ou composants communs.',
+      '- Si un point est ambigu ou contredit un autre, pose la question au lieu de deviner.',
+      '- À la fin, liste pour chaque point le fichier modifié et ce qui a été fait. Ne déploie pas sans validation.', '');
+    const glob = items.filter((i) => i.meta.global), local = items.filter((i) => !i.meta.global);
+    if (glob.length) { L.push('## Valable partout sur le site', ''); glob.forEach(one); }
+    const byPage = {}; local.forEach((i) => (byPage[i.meta.path] ||= []).push(i));
+    for (const [pg, arr] of Object.entries(byPage).sort()) { L.push(`## Page ${pg}`, ''); arr.forEach(one); }
+    return L.join('\n');
+  }
+  function briefView() {
+    const main = $('#main'); main.className = '';
+    const items = issues.filter((i) => i.open && i.status === 'approved' && !excluded.has(i.n));
+    const text = makeBrief(items);
+    const ta = h('textarea', { class: 'brief', readonly: '' }, text);
+    main.replaceChildren(
+      h('h3', { style: 'margin-top:0' }, `Brief pour Claude — ${items.length} point(s) approuvé(s)`),
+      h('div', { class: 'mut' }, 'Copiez ce brief dans la conversation de votre projet. Rien n\'est modifié dans le code tant que vous ne le collez pas.'),
+      h('div', { class: 'bar2' },
+        h('button', { class: 'pri', onclick: async (ev) => { await navigator.clipboard.writeText(text); ev.target.textContent = 'Copié ✓'; } }, 'Copier le brief'),
+        h('button', { onclick: () => { h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/markdown' })), download: 'brief-odin.md' }).click(); } }, 'Télécharger (.md)'),
+        h('button', { onclick: async (ev) => {
+          if (!items.length || !confirm(`Marquer ${items.length} point(s) comme « Dans un brief » ?`)) return;
+          ev.target.disabled = true; for (const i of items) await setStatus(i, 'briefed', true); overview();
+        } }, 'Marquer comme envoyés'),
+        h('button', { onclick: () => overview() }, '← Retour')),
+      ta);
+  }
+
   async function load(silent) {
     silent = silent === true;
     if (!silent && view === 'overview') $('#main').replaceChildren(h('div', { class: 'empty' }, 'Chargement…'));
@@ -169,23 +238,27 @@
     const authors = [...new Set(issues.map((i) => i.author))].sort();
     const list = issues.filter((i) =>
       (F.status === 'all' || (F.status === 'open') === i.open) && (!F.page || i.meta.path === F.page) &&
-      (!F.author || i.author === F.author) && (!F.scope || (F.scope === 'global') === !!i.meta.global));
+      (!F.val || i.status === F.val) && (!F.author || i.author === F.author) && (!F.scope || (F.scope === 'global') === !!i.meta.global));
     const sel = (key, opts, label) => h('select', { onchange: (e) => { F[key] = e.target.value; overview(); } },
       opts.map(([v, t]) => h('option', { value: v, ...(F[key] === v ? { selected: '' } : {}) }, t)));
     const count = (f) => issues.filter(f).length;
     const frag = [
       h('div', { class: 'stats' },
+        h('div', { class: 'stat' }, h('b', {}, '' + count((i) => i.open && i.status === 'new')), 'à valider'),
+        h('div', { class: 'stat' }, h('b', {}, '' + count((i) => i.open && i.status === 'approved')), 'approuvés'),
         h('div', { class: 'stat' }, h('b', {}, '' + count((i) => i.open)), 'ouverts'),
         h('div', { class: 'stat' }, h('b', {}, '' + count((i) => !i.open)), 'résolus'),
         h('div', { class: 'stat' }, h('b', {}, '' + count((i) => i.open && i.meta.global)), 'globaux ouverts'),
         h('div', { class: 'stat' }, h('b', {}, '' + authors.length), 'relecteurs')),
       h('div', { class: 'filters' },
         sel('status', [['open', 'Ouverts'], ['closed', 'Résolus'], ['all', 'Tous']]),
+        sel('val', [['', 'Toutes validations'], ['new', 'À valider'], ['approved', 'Approuvés'], ['rejected', 'Rejetés'], ['briefed', 'Dans un brief']]),
         sel('scope', [['', 'Locaux + globaux'], ['global', 'Globaux seulement'], ['local', 'Locaux seulement']]),
         sel('page', [['', 'Toutes les pages'], ...pages.map((p) => [p, p])]),
         sel('author', [['', 'Tous les auteurs'], ...authors.map((a) => [a, a])]),
         h('button', { onclick: () => load() }, '↻ Actualiser'),
-        h('button', { onclick: () => exportMd(list) }, 'Exporter en Markdown')),
+        h('button', { onclick: () => exportMd(list) }, 'Exporter en Markdown'),
+        isAdmin() ? h('button', { class: 'pri', onclick: briefView }, `Générer le brief (${issues.filter((i) => i.open && i.status === 'approved' && !excluded.has(i.n)).length})`) : null),
     ];
     if (!list.length) frag.push(h('div', { class: 'empty' }, issues.length ? 'Aucun commentaire pour ces filtres.' : 'Aucun commentaire pour le moment. Ouvrez votre site avec ?odin pour en ajouter.'));
     const byPage = {};
@@ -194,11 +267,13 @@
       frag.push(h('h3', {}, p + ' ', h('span', { class: 'mut' }, `(${items.length})`)));
       for (const i of items) frag.push(h('div', { class: 'card' + (i.open ? '' : ' done') },
         h('div', {},
-          h('div', { class: 'who' }, h('span', { class: 'av' }, (i.author[0] || '?').toUpperCase()), i.author, ' #' + i.n, i.meta.global ? h('span', { class: 'tag' }, 'Global') : null),
+          h('div', { class: 'who' }, h('span', { class: 'av' }, (i.author[0] || '?').toUpperCase()), i.author, ' #' + i.n, h('span', { class: 'tag st-' + i.status }, STATUS[i.status]), i.meta.global ? h('span', { class: 'tag' }, 'Global') : null),
           h('div', { class: 'msg' }, i.text),
           i.shot ? h('a', { href: i.shot, target: '_blank' }, h('img', { class: 'thumb', src: i.shot, alt: 'Capture' })) : null,
           h('div', { class: 'mut' }, `${i.meta.screen ? i.meta.screen.name + ' ' : ''}${i.meta.vw}×${i.meta.vh} · ${i.meta.sel || 'position libre'} · ${new Date(i.date).toLocaleDateString('fr-FR')} · ${i.replies} réponse(s)`)),
         h('div', { class: 'actions' },
+          ...statusButtons(i),
+          isAdmin() && i.open && i.status === 'approved' ? h('label', { class: 'ck' }, h('input', { type: 'checkbox', ...(excluded.has(i.n) ? {} : { checked: '' }), onchange: (ev) => { ev.target.checked ? excluded.delete(i.n) : excluded.add(i.n); overview(); } }), 'Dans le brief') : null,
           site ? h('a', { href: pageUrl(i.meta.path) + '?odin', target: '_blank' }, h('button', {}, 'Voir sur le site')) : null,
           h('a', { href: i.url, target: '_blank' }, h('button', {}, 'GitHub')),
           eff() ? h('button', { onclick: () => toggle(i) }, i.open ? 'Résoudre' : 'Rouvrir') : null)));
@@ -301,10 +376,11 @@
     if (!list.length) kids.push(h('div', { class: 'mut' }, 'Aucun commentaire.'));
     for (const i of list) kids.push(h('div', { class: 'it' + (i.open ? '' : ' done'), onclick: () => focusIssue(i) },
       h('div', { class: 'who' }, h('span', { class: 'av' }, (i.author[0] || '?').toUpperCase()), i.author, ' #' + i.n,
-        i.meta.screen ? h('span', { class: 'tag scr' }, i.meta.screen.name) : null, i.meta.global ? h('span', { class: 'tag' }, 'Global') : null),
+        i.meta.screen ? h('span', { class: 'tag scr' }, i.meta.screen.name) : null, h('span', { class: 'tag st-' + i.status }, STATUS[i.status]), i.meta.global ? h('span', { class: 'tag' }, 'Global') : null),
       h('div', { class: 'msg' }, i.text.length > 160 ? i.text.slice(0, 160) + '…' : i.text),
       h('div', { class: 'mut' }, i.meta.path),
-      e ? h('button', { onclick: (ev) => { ev.stopPropagation(); toggle(i); } }, i.open ? 'Résoudre' : 'Rouvrir') : null));
+      h('div', { class: 'row' }, ...statusButtons(i),
+        e ? h('button', { onclick: (ev) => { ev.stopPropagation(); toggle(i); } }, i.open ? 'Résoudre' : 'Rouvrir') : null)));
     side.replaceChildren(...kids);
   }
 
