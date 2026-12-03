@@ -486,10 +486,13 @@
         let host = 'votre site'; try { host = new URL(site).hostname; } catch (_) {}
         const until = new Date(v.exp).toLocaleDateString('fr-FR');
         const subject = `Invitation Odin — relecture de ${host}`;
-        const text = `Bonjour ${v.name},\n\nVous êtes invité(e) à relire ${host} avec Odin : vous pourrez poser des commentaires directement sur les pages, sans créer de compte.\n\nOuvrir la revue Odin : ${link}\n\nCe lien est personnel et valable jusqu'au ${until}. Merci de ne pas le transférer.\nUne fois ouvert, une barre « Odin » apparaît en bas de la page : cliquez sur « Commenter », puis sur l'élément concerné.\n\nCordialement`;
+        const text = `Bonjour ${v.name},\n\nVous êtes invité(e) à relire ${host} avec Odin : vous pourrez poser des commentaires directement sur les pages, sans créer de compte.\n\nRelire avec Odin : ${link}\n\nCe lien est personnel et valable jusqu'au ${until}. Merci de ne pas le transférer.\nUne fois ouvert, une barre « Odin » apparaît en bas de la page : cliquez sur « Commenter », puis sur l'élément concerné.\n\nCordialement`;
         const html = `<p>Bonjour ${esc(v.name)},</p>` +
           `<p>Vous êtes invité(e) à relire <b>${esc(host)}</b> avec Odin : vous pourrez poser des commentaires directement sur les pages, sans créer de compte.</p>` +
-          `<p><a href="${esc(link)}" style="display:inline-block;background:#e5b2b4;color:#000;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold">Ouvrir la revue Odin →</a></p>` +
+          `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:14px 0"><tr>` +
+          `<td bgcolor="#e5b2b4" style="background-color:#e5b2b4;border-radius:8px;padding:12px 24px">` +
+          `<a href="${esc(link)}" style="color:#000000;text-decoration:none;font-weight:bold;font-size:15px"><font color="#000000">Relire avec Odin</font></a>` +
+          `</td></tr></table>` +
           `<p>Ce lien est personnel et valable jusqu'au ${until}. Merci de ne pas le transférer.<br>Une fois ouvert, une barre « Odin » apparaît en bas de la page : cliquez sur « Commenter », puis sur l'élément concerné.</p><p>Cordialement</p>`;
         const enc = encodeURIComponent;
         return { text, html, hint: 'Appuyez sur Ctrl+V pour coller ici l\'invitation (déjà copiée).',
@@ -508,7 +511,7 @@
         // Copie réussie : le corps ne contient qu'une consigne, on colle le message mis en forme. Sinon : message complet écrit dans l'e-mail.
         const body = copied ? m.hint : m.text;
         msg.textContent = copied
-          ? 'Message copié. Dans l\'e-mail qui s\'ouvre, appuyez sur Ctrl+V : le lien devient un bouton « Ouvrir la revue Odin ».'
+          ? 'Message copié. Dans l\'e-mail qui s\'ouvre, appuyez sur Ctrl+V : le lien devient un bouton rose « Relire avec Odin ».'
           : 'Copie impossible : le message complet, avec le lien, est écrit directement dans l\'e-mail.';
         const url = viaGmail ? m.gmail(body) : m.mailto(body);
         if (viaGmail) window.open(url, '_blank', 'noopener'); else location.href = url;
