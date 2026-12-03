@@ -118,9 +118,10 @@
         const p = enc(te.encode(JSON.stringify(pl)));
         const key = await crypto.subtle.importKey('jwk', adm.priv, ALG, false, ['sign']);
         const sig = await crypto.subtle.sign(SIG, key, dec(p));
-        adm.invites.push({ id, name, role, exp: pl.exp, revoked: false });
+        const full = p + '.' + enc(sig);
+        adm.invites.push({ id, name, role, exp: pl.exp, revoked: false, code: full });
         await save();
-        return p + '.' + enc(sig);
+        return full;
       },
       async revoke(id) {
         const cur = await api(adm.repo, adm.token, '/contents/odin-config.json');

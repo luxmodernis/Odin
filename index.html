@@ -315,7 +315,7 @@
       const list = () => tbl.replaceChildren(...(admin.invites.length ? admin.invites.slice().reverse().map((v) => h('div', { class: 'card', style: 'grid-template-columns:1fr auto' },
         h('div', {}, h('b', {}, v.name), ' · ' + (v.role === 'admin' ? 'admin' : 'relecteur'),
           h('div', { class: 'mut' }, v.revoked ? 'Révoquée' : v.exp < Date.now() ? 'Expirée' : 'Valable jusqu\'au ' + new Date(v.exp).toLocaleDateString('fr-FR'))),
-        v.revoked ? null : h('button', { onclick: async () => { try { await admin.revoke(v.id); list(); renderMe(); } catch (e) { fail(e); } } }, 'Révoquer'))) : [h('div', { class: 'mut' }, 'Aucune pour le moment.')]));
+        h('div', { class: 'row' }, v.code && !v.revoked && v.exp > Date.now() ? h('button', { onclick: async (e) => { if (!site) return fail(new Error('Renseignez d\'abord l\'adresse du site en haut.')); await navigator.clipboard.writeText(OdinAuth.inviteLink(site, v.code)); e.target.textContent = 'Lien copié ✓'; } }, 'Copier le lien') : null, v.revoked ? null : h('button', { onclick: async () => { try { await admin.revoke(v.id); list(); renderMe(); } catch (e) { fail(e); } } }, 'Révoquer')))) : [h('div', { class: 'mut' }, 'Aucune pour le moment.')]));
       box.append(h('h3', {}, 'Inviter quelqu\'un'),
         h('div', { class: 'row' }, name, role, days),
         h('button', { class: 'pri', onclick: async () => {
