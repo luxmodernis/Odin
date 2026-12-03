@@ -480,18 +480,34 @@
       const days = h('select', {}, [[7, '7 jours'], [30, '30 jours'], [90, '90 jours'], [365, '1 an']].map(([v, t]) => h('option', { value: v }, t)));
       const out = h('div');
       const tbl = h('div');
-      // Pas de serveur : Odin prépare l'e-mail (lien déjà dedans) dans votre messagerie ; vous cliquez sur Envoyer.
+      // Pas de serveur : Odin prépare le message (lien caché derrière un texte cliquable) et ouvre votre messagerie ; vous collez, puis envoyez.
+      const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
       const mailLinks = (v, link) => {
         let host = 'votre site'; try { host = new URL(site).hostname; } catch (_) {}
+        const until = new Date(v.exp).toLocaleDateString('fr-FR');
         const subject = `Invitation Odin — relecture de ${host}`;
-        const body = `Bonjour ${v.name},\n\nVous êtes invité(e) à relire ${site} avec Odin : vous pourrez poser des commentaires directement sur les pages, sans créer de compte.\n\nPour vous connecter, ouvrez ce lien :\n${link}\n\nCe lien est personnel et valable jusqu'au ${new Date(v.exp).toLocaleDateString('fr-FR')}. Merci de ne pas le transférer.\nUne fois ouvert, une barre « Odin » apparaît en bas de la page : cliquez sur « Commenter », puis sur l'élément concerné.\n\nCordialement`;
-        const q = `subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-        return { mailto: `mailto:${v.email}?${q}`, gmail: `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(v.email)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}` };
+        const text = `Bonjour ${v.name},\n\nVous êtes invité(e) à relire ${host} avec Odin : vous pourrez poser des commentaires directement sur les pages, sans créer de compte.\n\nOuvrir la revue Odin : ${link}\n\nCe lien est personnel et valable jusqu'au ${until}. Merci de ne pas le transférer.\nUne fois ouvert, une barre « Odin » apparaît en bas de la page : cliquez sur « Commenter », puis sur l'élément concerné.\n\nCordialement`;
+        const html = `<p>Bonjour ${esc(v.name)},</p>` +
+          `<p>Vous êtes invité(e) à relire <b>${esc(host)}</b> avec Odin : vous pourrez poser des commentaires directement sur les pages, sans créer de compte.</p>` +
+          `<p><a href="${esc(link)}" style="display:inline-block;background:#e5b2b4;color:#000;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold">Ouvrir la revue Odin →</a></p>` +
+          `<p>Ce lien est personnel et valable jusqu'au ${until}. Merci de ne pas le transférer.<br>Une fois ouvert, une barre « Odin » apparaît en bas de la page : cliquez sur « Commenter », puis sur l'élément concerné.</p><p>Cordialement</p>`;
+        return { text, html,
+          mailto: `mailto:${v.email}?subject=${encodeURIComponent(subject)}`,
+          gmail: `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(v.email)}&su=${encodeURIComponent(subject)}` };
+      };
+      const copyRich = async (m) => {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([m.html], { type: 'text/html' }), 'text/plain': new Blob([m.text], { type: 'text/plain' }) })]);
+          msg.textContent = 'Message copié. Dans l\'e-mail qui s\'ouvre, collez-le avec Ctrl+V : le lien apparaît comme un bouton « Ouvrir la revue Odin ».';
+        } catch (_) {
+          try { await navigator.clipboard.writeText(m.text); msg.textContent = 'Message copié (texte simple). Collez-le avec Ctrl+V dans l\'e-mail.'; } catch (e2) { fail(e2); }
+        }
       };
       const mailButtons = (v) => {
         if (!v.email || !v.code || !site) return [];
         let m; try { m = mailLinks(v, OdinAuth.inviteLink(site, v.code)); } catch (_) { return []; }
-        return [h('a', { href: m.mailto }, h('button', { class: 'pri' }, 'Envoyer par e-mail')), h('a', { href: m.gmail, target: '_blank', rel: 'noopener' }, h('button', {}, 'Via Gmail'))];
+        return [h('a', { href: m.mailto }, h('button', { class: 'pri', onclick: () => copyRich(m) }, 'Envoyer par e-mail')),
+          h('a', { href: m.gmail, target: '_blank', rel: 'noopener' }, h('button', { onclick: () => copyRich(m) }, 'Via Gmail'))];
       };
       const list = () => tbl.replaceChildren(...(admin.invites.length ? admin.invites.slice().reverse().map((v) => {
         const live = !v.revoked && v.exp > Date.now();
@@ -516,7 +532,7 @@
             const v = admin.invites[admin.invites.length - 1];
             const l1 = OdinAuth.inviteLink(site, code), l2 = OdinAuth.inviteLink(location.origin + location.pathname, code).replace('?odin=1', '');
             out.replaceChildren(
-              em ? h('div', { class: 'mut' }, 'Invitation créée. Cliquez sur « Envoyer par e-mail » : votre messagerie s\'ouvre avec le message et le lien, il ne reste qu\'à envoyer.') : h('div', { class: 'mut' }, 'Lien à envoyer (sur le site) :'),
+              em ? h('div', { class: 'mut' }, 'Invitation créée. Cliquez sur « Envoyer par e-mail » : le message est copié et votre messagerie s\'ouvre. Collez-le (Ctrl+V), puis envoyez.') : h('div', { class: 'mut' }, 'Lien à envoyer (sur le site) :'),
               h('div', { class: 'link' }, l1),
               h('div', { class: 'row' }, ...mailButtons(v), h('button', { onclick: () => navigator.clipboard.writeText(l1) }, 'Copier le lien'),
                 h('button', { onclick: () => navigator.clipboard.writeText(l2) }, 'Copier le lien du hub')));

@@ -43,7 +43,7 @@ Odin gère lui-même les accès : les relecteurs n'ont **aucun compte** à crée
 2. Ouvre le hub, onglet **Admin**, colle le jeton et choisit un mot de passe. Odin crée une clé de signature, chiffrée par ce mot de passe dans le navigateur, et publie la clé publique dans `odin-config.json`.
 3. **Sauvegarde la clé admin** (bouton dans l'onglet Admin) : sans elle, impossible d'inviter depuis un autre navigateur.
 
-**Pour chaque relecteur :** menu rose → Gestion des invités → nom, e-mail, rôle, durée → « Créer l'invitation » → **« Envoyer par e-mail »** (ou « Via Gmail ») : votre messagerie s'ouvre avec le message et le lien déjà écrits, il ne reste qu'à cliquer sur Envoyer. Sans serveur, Odin ne peut pas expédier le mail lui-même. « Copier le lien » reste disponible. La personne l'ouvre et est connectée à Odin sous son nom, sans mot de passe.
+**Pour chaque relecteur :** menu rose → Gestion des invités → nom, e-mail, rôle, durée → « Créer l'invitation » → **« Envoyer par e-mail »** (ou « Via Gmail ») : Odin copie le message (le lien est un bouton cliquable « Ouvrir la revue Odin », pas une longue adresse) et ouvre votre messagerie : collez avec Ctrl+V, puis envoyez. Sans serveur, Odin ne peut pas expédier le mail lui-même. « Copier le lien » reste disponible. La personne l'ouvre et est connectée à Odin sous son nom, sans mot de passe.
 
 **Limites à connaître :** le jeton robot voyage dans le lien d'invitation. Quiconque obtient un lien peut écrire des issues sur ce dépôt, rien d'autre. « Révoquer » bloque l'invitation dans Odin (elle cesse d'ouvrir une session), mais ne retire pas le jeton à qui l'a déjà : pour une coupure totale, changez le jeton robot et renvoyez les invitations. Les noms affichés sont ceux de l'invitation, non vérifiés par GitHub.
 
