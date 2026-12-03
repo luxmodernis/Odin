@@ -491,23 +491,33 @@
           `<p>Vous êtes invité(e) à relire <b>${esc(host)}</b> avec Odin : vous pourrez poser des commentaires directement sur les pages, sans créer de compte.</p>` +
           `<p><a href="${esc(link)}" style="display:inline-block;background:#e5b2b4;color:#000;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold">Ouvrir la revue Odin →</a></p>` +
           `<p>Ce lien est personnel et valable jusqu'au ${until}. Merci de ne pas le transférer.<br>Une fois ouvert, une barre « Odin » apparaît en bas de la page : cliquez sur « Commenter », puis sur l'élément concerné.</p><p>Cordialement</p>`;
-        return { text, html,
-          mailto: `mailto:${v.email}?subject=${encodeURIComponent(subject)}`,
-          gmail: `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(v.email)}&su=${encodeURIComponent(subject)}` };
+        const enc = encodeURIComponent;
+        return { text, html, hint: 'Appuyez sur Ctrl+V pour coller ici l\'invitation (déjà copiée).',
+          mailto: (body) => `mailto:${v.email}?subject=${enc(subject)}&body=${enc(body)}`,
+          gmail: (body) => `https://mail.google.com/mail/?view=cm&fs=1&to=${enc(v.email)}&su=${enc(subject)}&body=${enc(body)}` };
       };
+      // Copie d'abord le message mis en forme, PUIS ouvre l'e-mail (sinon le navigateur perd la main avant la copie).
       const copyRich = async (m) => {
         try {
           await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([m.html], { type: 'text/html' }), 'text/plain': new Blob([m.text], { type: 'text/plain' }) })]);
-          msg.textContent = 'Message copié. Dans l\'e-mail qui s\'ouvre, collez-le avec Ctrl+V : le lien apparaît comme un bouton « Ouvrir la revue Odin ».';
-        } catch (_) {
-          try { await navigator.clipboard.writeText(m.text); msg.textContent = 'Message copié (texte simple). Collez-le avec Ctrl+V dans l\'e-mail.'; } catch (e2) { fail(e2); }
-        }
+          return true;
+        } catch (_) { return false; }
+      };
+      const sendMail = async (m, viaGmail) => {
+        const copied = await copyRich(m);
+        // Copie réussie : le corps ne contient qu'une consigne, on colle le message mis en forme. Sinon : message complet écrit dans l'e-mail.
+        const body = copied ? m.hint : m.text;
+        msg.textContent = copied
+          ? 'Message copié. Dans l\'e-mail qui s\'ouvre, appuyez sur Ctrl+V : le lien devient un bouton « Ouvrir la revue Odin ».'
+          : 'Copie impossible : le message complet, avec le lien, est écrit directement dans l\'e-mail.';
+        const url = viaGmail ? m.gmail(body) : m.mailto(body);
+        if (viaGmail) window.open(url, '_blank', 'noopener'); else location.href = url;
       };
       const mailButtons = (v) => {
         if (!v.email || !v.code || !site) return [];
         let m; try { m = mailLinks(v, OdinAuth.inviteLink(site, v.code)); } catch (_) { return []; }
-        return [h('a', { href: m.mailto }, h('button', { class: 'pri', onclick: () => copyRich(m) }, 'Envoyer par e-mail')),
-          h('a', { href: m.gmail, target: '_blank', rel: 'noopener' }, h('button', { onclick: () => copyRich(m) }, 'Via Gmail'))];
+        return [h('button', { class: 'pri', onclick: () => sendMail(m, false) }, 'Envoyer par e-mail'),
+          h('button', { onclick: () => sendMail(m, true) }, 'Via Gmail')];
       };
       const list = () => tbl.replaceChildren(...(admin.invites.length ? admin.invites.slice().reverse().map((v) => {
         const live = !v.revoked && v.exp > Date.now();
