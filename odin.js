@@ -50,7 +50,8 @@
   const loadScript = (src) => new Promise((ok, ko) => {
     const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = ko; document.head.append(s);
   });
-  const curPath = () => location.pathname;
+  // Page courante : chemin + route de type #/… (sites à routage par hash)
+  const curPath = () => location.pathname + (/^#\//.test(location.hash) ? location.hash : '');
 
   // ---------- GitHub ----------
   let auth = null; // session Odin : {name, role, id, token}, issue d'une invitation signée
@@ -388,6 +389,7 @@
     const i = issues.find((x) => x.n === +pin.dataset.n); if (!i) continue; const p = placeOf(i.meta); pin.style.left = p.x + 'px'; pin.style.top = p.y + 'px'; } }
   addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(repin); }, { passive: true });
   addEventListener('resize', reflow);
+  addEventListener('hashchange', () => { popup = null; tempPin = null; pending = null; render(); });
   const broadcast = () => { if (window.parent !== window) parent.postMessage({ odin: 'refresh' }, '*'); };
   addEventListener('message', async (e) => {
     const d = e.data; if (!d || !d.odin) return;
