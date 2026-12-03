@@ -429,7 +429,7 @@
     document.body.append(host); render();
     if (window.parent !== window) parent.postMessage({ odin: 'ready' }, '*');
     if (EMBED) return;                                           // le hub envoie session et commentaires
-    try { await loadScript(new URL('odin-auth.js', script.src).href); } catch (_) { toast('Connexion Odin indisponible.'); load(); return; }
+    try { await loadScript(new URL('odin-auth.js?v=4', script.src).href); } catch (_) { toast('Connexion Odin indisponible.'); load(); return; }
     const inv = /odin-invite=[\w.\-]+/.exec(location.hash);
     if (inv) {
       history.replaceState(null, '', location.pathname + location.search);
