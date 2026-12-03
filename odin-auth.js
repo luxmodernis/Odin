@@ -112,14 +112,14 @@
     return {
       repo: adm.repo, token: adm.token,
       get invites() { return adm.invites; },
-      async invite({ name, role, days }) {
+      async invite({ name, role, days, email }) {
         const id = enc(crypto.getRandomValues(new Uint8Array(9)));
         const pl = { v: 1, id, name, role, exp: Date.now() + days * 864e5, tok: adm.token };
         const p = enc(te.encode(JSON.stringify(pl)));
         const key = await crypto.subtle.importKey('jwk', adm.priv, ALG, false, ['sign']);
         const sig = await crypto.subtle.sign(SIG, key, dec(p));
         const full = p + '.' + enc(sig);
-        adm.invites.push({ id, name, role, exp: pl.exp, revoked: false, code: full });
+        adm.invites.push({ id, name, role, exp: pl.exp, revoked: false, code: full, email: email || '' });
         await save();
         return full;
       },
