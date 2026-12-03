@@ -17,7 +17,20 @@
   button.on,button.pri{background:var(--acc);color:#000;border-color:var(--acc);font-weight:600}
   header button{background:#1a1a1a;color:#fff;border-color:#2c2c2c}
   header button.on{background:var(--acc);color:#000}
-  nav{display:flex;gap:6px;margin-left:auto}
+  nav{display:flex;gap:6px;margin-left:8px}
+  header{position:relative}
+  #right{margin-left:auto;display:flex;gap:6px;align-items:center;position:relative}
+  header button.pri{background:var(--acc);color:#000;border-color:var(--acc);font-weight:600}
+  #chips{display:flex;gap:4px;align-items:center}#chips .av{width:26px;height:26px;border:2px solid #000}
+  #menu{position:absolute;right:0;top:calc(100% + 8px);min-width:240px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px #0006;padding:6px;z-index:20}
+  #menu[hidden]{display:none}
+  #menu .who{padding:8px 10px;border-bottom:1px solid var(--line);margin-bottom:4px}
+  #menu button{display:block;width:100%;text-align:left;background:transparent;color:var(--ink);border:0;padding:9px 10px}
+  #menu button:hover{background:var(--line)}
+  #menu .inv{padding:4px 10px;font-size:12px;color:var(--mut);display:flex;justify-content:space-between;gap:10px}
+  .block{position:absolute;inset:0;background:#000d;color:#fff;padding:14px;display:flex;flex-direction:column;gap:8px;justify-content:center;font-size:13px}
+  .block button{align-self:flex-start;background:var(--acc);color:#000;border:0;font-weight:600}
+  .frame .box{position:relative}
   main{padding:16px;max-width:1200px;margin:0 auto}
   main.wide{max-width:none}
   .stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
@@ -45,7 +58,7 @@
   .frame .lbl button{padding:2px 8px;font-size:12px}
   .frame .box{overflow:hidden;border-radius:10px;border:1px solid var(--line);background:#fff;box-shadow:0 4px 16px #0003}
   .frame iframe{border:0;transform-origin:top left;display:block;background:#fff}
-  @media (max-width:700px){nav{margin-left:0}.card{grid-template-columns:1fr}}
+  @media (max-width:700px){nav{margin-left:0}#right{margin-left:0}.card{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -53,8 +66,8 @@
   <b>ᛟ Odin</b>
   <input id="repo" size="22" placeholder="organisation/dépôt" title="Dépôt GitHub qui stocke les commentaires">
   <input id="site" size="34" placeholder="https://votre-site.fr/" title="Adresse du site à relire">
-  <button id="login"></button>
-  <nav><button data-view="overview">Vue d'ensemble</button><button data-view="split">Split</button><button data-view="admin">Admin</button></nav>
+  <nav><button data-view="overview">Vue d'ensemble</button><button data-view="split">Split</button></nav>
+  <div id="right"><span id="chips"></span><button id="me" class="pri"></button><div id="menu" hidden></div></div>
 </header>
 <main id="main"></main>
 
@@ -103,7 +116,7 @@
     const p = new URLSearchParams({ view, repo, ...(site ? { site } : {}) });
     history.replaceState(null, '', '#' + p);
     document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
-    $('#login').textContent = eff() ? eff().name + ' (quitter)' : 'Connexion Odin';
+    renderMe();
     $('#repo').value = repo; $('#site').value = site;
   };
 
@@ -211,11 +224,21 @@
         h('button', { onclick: () => { rotated[d.id] = !rotated[d.id]; split(); } }, '⟳')),
       h('div', { class: 'box', style: `width:${d.w * k}px;height:${d.h * k}px` },
         h('iframe', { src, title: d.name, style: `width:${d.w}px;height:${d.h}px;transform:scale(${k})` })))));
+    ready.clear();
+    setTimeout(() => stage.querySelectorAll('.box').forEach((bx) => {
+      const f = bx.querySelector('iframe');
+      if (!f.contentWindow || !ready.has(f.contentWindow) && bx.isConnected && !bx.querySelector('.block'))
+        bx.append(h('div', { class: 'block' }, h('b', {}, 'Le site ne s\'affiche pas ici.'),
+          h('div', {}, 'Soit le site interdit d\'être affiché dans un cadre (X-Frame-Options / CSP), soit le script Odin n\'y est pas installé, soit l\'adresse est en http alors que ce hub est en https.'),
+          h('button', { onclick: () => open(src, '_blank') }, 'Ouvrir le site avec Odin')));
+    }), 7000);
     main.replaceChildren(bar, devs.length ? stage : h('div', { class: 'empty' }, 'Choisissez au moins un appareil.'),
       h('div', { class: 'mut', style: 'text-align:center' }, 'Le script Odin doit être installé sur le site. Un commentaire posé dans un cadre apparaît dans les autres après actualisation automatique.'));
   }
+  const ready = new Set();
   // relais : un cadre signale un nouveau commentaire → on prévient les autres
   addEventListener('message', (e) => {
+    if (e.data && e.data.odin === 'ready') { ready.add(e.source); document.querySelectorAll('.block').forEach((b) => { if (b.parentNode.querySelector('iframe').contentWindow === e.source) b.remove(); }); }
     if (e.data && e.data.odin === 'refresh') document.querySelectorAll('iframe').forEach((f) => { if (f.contentWindow !== e.source) f.contentWindow.postMessage({ odin: 'refresh' }, '*'); });
   });
   addEventListener('resize', () => { if (view === 'split') split(); });
@@ -225,12 +248,36 @@
   document.querySelectorAll('nav button').forEach((b) => b.onclick = () => { view = b.dataset.view; show(); });
   $('#repo').onchange = (e) => { repo = e.target.value.trim(); sync(); load(); };
   $('#site').onchange = (e) => { site = e.target.value.trim(); show(); };
-  $('#login').onclick = async () => {
-    if (auth) { auth = null; OdinAuth.logout(); return show(); }
-    if (admin) { admin = null; return show(); }
-    const t = prompt('Collez votre lien d\'invitation Odin :');
-    if (t) await signIn(t);
-  };
+  // ---- Haut à droite : compte / menu ----
+  function renderMe() {
+    const e = eff();
+    $('#me').textContent = e ? (admin && !auth ? 'Admin' : e.name) : 'Connexion';
+    const act = admin ? admin.invites.filter((v) => !v.revoked && v.exp > Date.now()) : [];
+    $('#chips').replaceChildren(...act.slice(0, 6).map((v) => h('span', { class: 'av', title: v.name + ' · ' + (v.role === 'admin' ? 'admin' : 'relecteur') }, (v.name[0] || '?').toUpperCase())),
+      ...(act.length > 6 ? [h('span', { class: 'mut' }, '+' + (act.length - 6))] : []));
+  }
+  function openMenu() {
+    const m = $('#menu'); if (!m.hidden) { m.hidden = true; return; }
+    const go = (v) => () => { view = v; m.hidden = true; show(); };
+    const items = [];
+    if (admin) {
+      const act = admin.invites.filter((v) => !v.revoked && v.exp > Date.now());
+      items.push(h('div', { class: 'who' }, 'Administrateur'),
+        ...act.slice(0, 8).map((v) => h('div', { class: 'inv' }, h('span', {}, v.name), h('span', {}, v.role === 'admin' ? 'admin' : 'relecteur'))),
+        ...(act.length ? [] : [h('div', { class: 'inv' }, 'Aucun invité actif')]),
+        h('button', { onclick: go('admin') }, 'Gestion des invités'),
+        h('button', { onclick: () => { admin = null; auth = null; OdinAuth.logout(); m.hidden = true; show(); load(); } }, 'Se déconnecter'));
+    } else if (auth) {
+      items.push(h('div', { class: 'who' }, auth.name, h('div', { class: 'mut' }, auth.role === 'admin' ? 'Administrateur' : 'Relecteur')),
+        h('button', { onclick: () => { auth = null; OdinAuth.logout(); m.hidden = true; show(); } }, 'Se déconnecter'));
+    } else {
+      items.push(h('button', { onclick: async () => { m.hidden = true; const t = prompt('Collez votre lien d\'invitation Odin :'); if (t) await signIn(t); } }, 'Me connecter avec un lien'),
+        h('button', { onclick: go('admin') }, OdinAuth.hasAdmin() ? 'Espace administrateur' : 'Initialiser Odin (admin)'));
+    }
+    m.replaceChildren(...items); m.hidden = false;
+  }
+  $('#me').onclick = (e) => { e.stopPropagation(); openMenu(); };
+  document.addEventListener('click', (e) => { if (!e.target.closest('#menu')) $('#menu').hidden = true; });
   async function signIn(str) {
     try { auth = await OdinAuth.login(str); } catch (e) { alert(e.message); }
     show(); load();
@@ -268,7 +315,7 @@
       const list = () => tbl.replaceChildren(...(admin.invites.length ? admin.invites.slice().reverse().map((v) => h('div', { class: 'card', style: 'grid-template-columns:1fr auto' },
         h('div', {}, h('b', {}, v.name), ' · ' + (v.role === 'admin' ? 'admin' : 'relecteur'),
           h('div', { class: 'mut' }, v.revoked ? 'Révoquée' : v.exp < Date.now() ? 'Expirée' : 'Valable jusqu\'au ' + new Date(v.exp).toLocaleDateString('fr-FR'))),
-        v.revoked ? null : h('button', { onclick: async () => { try { await admin.revoke(v.id); list(); } catch (e) { fail(e); } } }, 'Révoquer'))) : [h('div', { class: 'mut' }, 'Aucune pour le moment.')]));
+        v.revoked ? null : h('button', { onclick: async () => { try { await admin.revoke(v.id); list(); renderMe(); } catch (e) { fail(e); } } }, 'Révoquer'))) : [h('div', { class: 'mut' }, 'Aucune pour le moment.')]));
       box.append(h('h3', {}, 'Inviter quelqu\'un'),
         h('div', { class: 'row' }, name, role, days),
         h('button', { class: 'pri', onclick: async () => {
@@ -280,7 +327,7 @@
             out.replaceChildren(h('div', { class: 'mut' }, 'Lien à envoyer (sur le site) :'), h('div', { class: 'link' }, l1),
               h('div', { class: 'row' }, h('button', { onclick: () => navigator.clipboard.writeText(l1) }, 'Copier le lien'),
                 h('button', { onclick: () => navigator.clipboard.writeText(l2) }, 'Copier le lien du hub')));
-            name.value = ''; msg.textContent = ''; list();
+            name.value = ''; msg.textContent = ''; list(); renderMe();
           } catch (e) { fail(e); }
         } }, 'Créer l\'invitation'), out, msg,
         h('h3', {}, 'Invitations émises'), tbl,

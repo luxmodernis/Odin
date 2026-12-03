@@ -361,6 +361,7 @@
 
   const start = async () => {
     document.body.append(host); render();
+    if (window.parent !== window) parent.postMessage({ odin: 'ready' }, '*');
     try { await loadScript(new URL('odin-auth.js', script.src).href); } catch (_) { toast('Connexion Odin indisponible.'); load(); return; }
     const inv = /odin-invite=[\w.\-]+/.exec(location.hash);
     if (inv) {
