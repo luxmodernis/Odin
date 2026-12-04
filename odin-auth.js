@@ -38,12 +38,15 @@
     if ((cfg.revoked || []).includes(pl.id)) throw new Error('Invitation révoquée.');
     return pl;
   }
-  const toAuth = (pl) => ({ name: pl.name, role: pl.role, id: pl.id, token: pl.tok });
+  // projects : dépôts accessibles (null = tous). Signé dans l'invitation, donc non modifiable par l'invité.
+  const toAuth = (pl) => ({ name: pl.name, role: pl.role, id: pl.id, token: pl.tok, projects: pl.role !== 'admin' && Array.isArray(pl.projects) && pl.projects.length ? pl.projects : null });
   const extract = (str) => { const m = /odin-invite=([\w.\-]+)/.exec(str); return m ? m[1] : String(str).trim(); };
 
   const Auth = {
     lastError: '',
     extract,
+    config,
+    async projects() { const c = await config(); return (c && c.projects) || []; },
     async login(str) {
       const pl = await verify(extract(str), await config());
       ls.set('odin-session', { code: extract(str) });
@@ -55,6 +58,7 @@
       catch (e) { Auth.lastError = e.message; ls.del('odin-session'); return null; }
     },
     logout() { ls.del('odin-session'); },
+    code() { const s = ls.get('odin-session'); return s ? s.code : ''; },
     inviteLink(site, code) { const u = new URL(site); u.searchParams.set('odin', '1'); u.hash = 'odin-invite=' + code; return u.href; },
 
     // ---------- Admin ----------
@@ -66,7 +70,7 @@
       if (!r.permissions || !r.permissions.push) throw new Error('Ce jeton n\'a pas le droit d\'écrire dans ' + repo + '.');
       const kp = await crypto.subtle.generateKey(ALG, true, ['sign', 'verify']);
       const adm = { priv: await crypto.subtle.exportKey('jwk', kp.privateKey), pub: await crypto.subtle.exportKey('jwk', kp.publicKey), token, repo, invites: [] };
-      await putConfig(repo, token, { v: 1, pub: adm.pub, revoked: [] });
+      await putConfig(repo, token, { v: 1, pub: adm.pub, revoked: [], projects: [] });
       ls.set('odin-admin', await seal(adm, pass));
       return handle(adm, pass);
     },
@@ -112,16 +116,31 @@
     return {
       repo: adm.repo, token: adm.token,
       get invites() { return adm.invites; },
-      async invite({ name, role, days, email }) {
+      async invite({ name, role, days, email, projects }) {
         const id = enc(crypto.getRandomValues(new Uint8Array(9)));
-        const pl = { v: 1, id, name, role, exp: Date.now() + days * 864e5, tok: adm.token };
+        const pl = { v: 1, id, name, role, exp: Date.now() + days * 864e5, tok: adm.token, ...(role !== 'admin' && projects && projects.length ? { projects } : {}) };
         const p = enc(te.encode(JSON.stringify(pl)));
         const key = await crypto.subtle.importKey('jwk', adm.priv, ALG, false, ['sign']);
         const sig = await crypto.subtle.sign(SIG, key, dec(p));
         const full = p + '.' + enc(sig);
-        adm.invites.push({ id, name, role, exp: pl.exp, revoked: false, code: full, email: email || '' });
+        adm.invites.push({ id, name, role, exp: pl.exp, revoked: false, code: full, email: email || '', projects: pl.projects || [] });
         await save();
         return full;
+      },
+      // Projets suivis par Odin : liste publique (nom, dépôt, site) stockée dans odin-config.json.
+      async saveProjects(list) {
+        const cur = await api(adm.repo, adm.token, '/contents/odin-config.json');
+        const cfg = JSON.parse(td.decode(Uint8Array.from(atob(cur.content.replace(/\n/g, '')), (c) => c.charCodeAt(0))));
+        cfg.projects = list;
+        await putConfig(adm.repo, adm.token, cfg);
+        ls.set('odin-cfg', cfg);
+      },
+      // Retire une invitation de la liste locale (si elle est encore valable, on la révoque d'abord).
+      async remove(id) {
+        const x = adm.invites.find((i) => i.id === id);
+        if (x && !x.revoked && x.exp > Date.now()) await this.revoke(id);
+        adm.invites = adm.invites.filter((i) => i.id !== id);
+        await save();
       },
       async revoke(id) {
         const cur = await api(adm.repo, adm.token, '/contents/odin-config.json');

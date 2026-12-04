@@ -45,7 +45,13 @@ Odin gère lui-même les accès : les relecteurs n'ont **aucun compte** à crée
 
 **Pour chaque relecteur :** menu rose → Gestion des invités → nom, e-mail, rôle, durée → « Créer l'invitation » → **« Envoyer par e-mail »** (ou « Via Gmail ») : Odin copie le message (le lien est un bouton cliquable « Relire avec Odin », pas une longue adresse) et ouvre votre messagerie : collez avec Ctrl+V, puis envoyez. Sans serveur, Odin ne peut pas expédier le mail lui-même. « Copier le lien » reste disponible. La personne l'ouvre et est connectée à Odin sous son nom, sans mot de passe.
 
+**Plusieurs projets par invité :** à la création, cochez les projets accessibles (rien de coché = tous). La liste est signée dans le lien : l'invité ne voit que ces projets dans le sélecteur du hub et, depuis la barre Odin (bouton à son nom), peut ouvrir ses autres projets sans se reconnecter. « Projets… » dans le tableau change les projets d'un invité (nouveau lien, l'ancien est révoqué). Le bouton « Affichage » transmet la session au hub, qui est sur une autre adresse.
+
 **Limites à connaître :** le jeton robot voyage dans le lien d'invitation. Quiconque obtient un lien peut écrire des issues sur ce dépôt, rien d'autre. « Révoquer » bloque l'invitation dans Odin (elle cesse d'ouvrir une session), mais ne retire pas le jeton à qui l'a déjà : pour une coupure totale, changez le jeton robot et renvoyez les invitations. Les noms affichés sont ceux de l'invitation, non vérifiés par GitHub.
+
+## Plusieurs projets
+
+Odin peut suivre plusieurs sites, chacun avec son dépôt GitHub (ex. `luxmodernis/clarins`). Espace admin → **Projets** : nom, dépôt, adresse du site, « Ajouter le projet ». La liste est publiée dans `odin-config.json` : le sélecteur en haut du hub permet à tous de passer d'un projet à l'autre. Le jeton robot doit avoir accès à chaque dépôt ajouté (jeton GitHub limité à ces dépôts, Issues et Contents en écriture).
 
 ## Hébergement
 

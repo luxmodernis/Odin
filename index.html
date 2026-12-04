@@ -75,6 +75,7 @@
 <body>
 <header>
   <b>ᛟ Odin</b>
+  <select id="proj" title="Projet relu"></select>
   <input id="repo" size="22" placeholder="organisation/dépôt" title="Dépôt GitHub qui stocke les commentaires">
   <input id="site" size="34" placeholder="https://votre-site.fr/" title="Adresse du site à relire">
   <nav><button data-view="overview">Tableau de bord</button><button data-view="split">Affichage</button></nav>
@@ -82,7 +83,7 @@
 </header>
 <main id="main"></main>
 
-<script src="odin-auth.js?v=4"></script>
+<script src="odin-auth.js?v=7"></script>
 <script>
 (() => {
   const $ = (s) => document.querySelector(s);
@@ -108,8 +109,16 @@
   let view = hp.get('view') || 'overview';
   let auth = null;   // session Odin (invitation signée)
   let admin = null;  // clé admin déverrouillée (mémoire seulement)
+  // Invité : seuls les projets de son invitation sont visibles (null = tous, cas de l'admin).
+  const allowed = () => (!admin && auth && auth.projects) || null;
+  const vis = () => { const a = allowed(); return a ? projects.filter((x) => a.includes(x.repo)) : projects; };
+  const enforce = () => {
+    const a = allowed(); if (!a || a.includes(repo)) return;
+    const x = vis()[0]; repo = x ? x.repo : a[0]; site = x ? (x.site || '') : ''; issues = [];
+  };
   const eff = () => auth || (admin && { name: 'Admin', role: 'admin', token: admin.token });
   let issues = [];
+  let projects = [];  // projets suivis (publiés dans odin-config.json)
   const F = { status: 'open', page: '', author: '', scope: '', val: '' };
   const DEVICES = [
     { id: 'desktop', cls: 'desktop', name: 'Desktop', w: 1440, h: 900 },
@@ -129,6 +138,15 @@
     document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
     renderMe();
     $('#repo').value = repo; $('#site').value = site;
+    const sel = $('#proj'), cur = projects.findIndex((x) => x.repo === repo);
+    const vp = vis(), vc = vp.findIndex((x) => x.repo === repo);
+    sel.replaceChildren(...vp.map((x, i) => h('option', { value: i }, x.name)), ...(allowed() ? (vc < 0 ? [h('option', { value: -1 }, repo)] : []) : [h('option', { value: -1 }, cur < 0 && repo ? 'Autre : ' + repo : '— Autre dépôt —')]));
+    sel.value = vc < 0 ? -1 : vc;
+    $('#repo').hidden = $('#site').hidden = !!allowed();
+  };
+  const loadProjects = async () => {
+    try { projects = await OdinAuth.projects(); } catch (_) { projects = []; }
+    sync();
   };
 
   // ---- GitHub ----
@@ -413,6 +431,11 @@
   // ---- Navigation ----
   function show() { sync(); view === 'split' ? split() : view === 'admin' ? adminView() : overview(); }
   document.querySelectorAll('nav button').forEach((b) => b.onclick = () => { view = b.dataset.view; show(); });
+  $('#proj').onchange = (e) => {
+    const x = vis()[+e.target.value];
+    if (!x) { if (!allowed()) $('#repo').focus(); return; }
+    repo = x.repo; site = x.site || ''; issues = []; show(); load();
+  };
   $('#repo').onchange = (e) => { repo = e.target.value.trim(); sync(); load(); };
   $('#site').onchange = (e) => { site = e.target.value.trim(); show(); };
   // ---- Haut à droite : compte / menu ----
@@ -447,7 +470,7 @@
   document.addEventListener('click', (e) => { if (!e.target.closest('#menu')) $('#menu').hidden = true; });
   async function signIn(str) {
     try { auth = await OdinAuth.login(str); } catch (e) { alert(e.message); }
-    show(); load();
+    enforce(); show(); load();
   }
 
   // ---- Admin : invitations ----
@@ -479,6 +502,12 @@
       const role = h('select', {}, h('option', { value: 'reviewer' }, 'Relecteur'), h('option', { value: 'admin' }, 'Administrateur'));
       const days = h('select', {}, [[7, '7 jours'], [30, '30 jours'], [90, '90 jours'], [365, '1 an']].map(([v, t]) => h('option', { value: v }, t)));
       const out = h('div');
+      const pname = (r) => (projects.find((x) => x.repo === r) || { name: r }).name;
+      const scopeTxt = (v) => v.role === 'admin' || !(v.projects || []).length ? 'tous les projets' : v.projects.map(pname).join(', ');
+      // Cases à cocher : projets accessibles. Rien de coché = tous les projets.
+      const picker = (sel) => { const wrap = h('div', { class: 'row' }); const boxes = projects.map((x) => { const c = h('input', { type: 'checkbox', checked: sel.includes(x.repo) }); c.dataset.repo = x.repo; wrap.append(h('label', { style: 'display:flex;gap:4px;align-items:center' }, c, x.name)); return c; });
+        wrap.get = () => boxes.filter((c) => c.checked).map((c) => c.dataset.repo); return wrap; };
+      const projPick = picker([repo]);
       const tbl = h('div');
       // Pas de serveur : Odin prépare le message (lien caché derrière un texte cliquable) et ouvre votre messagerie ; vous collez, puis envoyez.
       const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -522,18 +551,74 @@
         return [h('button', { class: 'pri', onclick: () => sendMail(m, false) }, 'Envoyer par e-mail'),
           h('button', { onclick: () => sendMail(m, true) }, 'Via Gmail')];
       };
-      const list = () => tbl.replaceChildren(...(admin.invites.length ? admin.invites.slice().reverse().map((v) => {
-        const live = !v.revoked && v.exp > Date.now();
+      let showAll = false;
+      const isLive = (v) => !v.revoked && v.exp > Date.now();
+      const filt = h('div', { class: 'row' });
+      const list = () => {
+        const nLive = admin.invites.filter(isLive).length;
+        filt.replaceChildren(
+          h('button', { class: showAll ? '' : 'pri', onclick: () => { showAll = false; list(); } }, 'Actives (' + nLive + ')'),
+          h('button', { class: showAll ? 'pri' : '', onclick: () => { showAll = true; list(); } }, 'Toutes (' + admin.invites.length + ')'));
+        const shown = admin.invites.filter((v) => showAll || isLive(v));
+        tbl.replaceChildren(...(shown.length ? shown.slice().reverse().map(card) : [h('div', { class: 'mut' }, showAll ? 'Aucune pour le moment.' : 'Aucune invitation active.')]));
+      };
+      const card = (v) => {
+        const live = isLive(v);
         return h('div', { class: 'card', style: 'grid-template-columns:1fr' },
           h('div', {}, h('b', {}, v.name), ' · ' + (v.role === 'admin' ? 'admin' : 'relecteur') + (v.email ? ' · ' + v.email : ''),
+            h('div', { class: 'mut' }, 'Accès : ' + scopeTxt(v)),
             h('div', { class: 'mut' }, v.revoked ? 'Révoquée' : v.exp < Date.now() ? 'Expirée' : 'Valable jusqu\'au ' + new Date(v.exp).toLocaleDateString('fr-FR'))),
           h('div', { class: 'row' },
             ...(live ? mailButtons(v) : []),
             live && v.code ? h('button', { onclick: async (e) => { if (!site) return fail(new Error('Renseignez d\'abord l\'adresse du site en haut.')); await navigator.clipboard.writeText(OdinAuth.inviteLink(site, v.code)); e.target.textContent = 'Lien copié ✓'; } }, 'Copier le lien') : null,
-            v.revoked ? null : h('button', { onclick: async () => { try { await admin.revoke(v.id); list(); renderMe(); } catch (e) { fail(e); } } }, 'Révoquer')));
-      }) : [h('div', { class: 'mut' }, 'Aucune pour le moment.')]));
-      box.append(h('h3', {}, 'Inviter quelqu\'un'),
+            // Renouveler : nouvelle invitation (mêmes nom, rôle, e-mail) ; l'ancienne est révoquée.
+            h('button', { onclick: async () => {
+              if (!confirm('Renouveler l\'invitation de ' + v.name + ' pour ' + days.options[days.selectedIndex].text + ' ? Son ancien lien sera révoqué.')) return;
+              try {
+                if (live) await admin.revoke(v.id);
+                const code = await admin.invite({ name: v.name, role: v.role, days: +days.value, email: v.email, projects: v.projects });
+                const nv = admin.invites[admin.invites.length - 1];
+                out.replaceChildren(h('div', { class: 'mut' }, 'Invitation renouvelée pour ' + v.name + '. Envoyez le nouveau lien :'), h('div', { class: 'link' }, OdinAuth.inviteLink(site, code)), h('div', { class: 'row' }, ...mailButtons(nv)));
+                msg.textContent = ''; list(); renderMe();
+              } catch (e) { fail(e); }
+            } }, 'Renouveler'),
+            v.role === 'admin' ? null : h('button', { onclick: () => {
+              const pk = picker(v.projects || []);
+              out.replaceChildren(h('div', { class: 'mut' }, 'Projets de ' + v.name + ' (rien de coché = tous). Un nouveau lien est créé, l\'ancien est révoqué :'), pk,
+                h('div', { class: 'row' }, h('button', { class: 'pri', onclick: async () => {
+                  try {
+                    if (live) await admin.revoke(v.id);
+                    const code = await admin.invite({ name: v.name, role: v.role, days: Math.max(1, Math.ceil((Math.max(v.exp, Date.now() + 864e5) - Date.now()) / 864e5)), email: v.email, projects: pk.get() });
+                    const nv = admin.invites[admin.invites.length - 1];
+                    out.replaceChildren(h('div', { class: 'mut' }, 'Projets mis à jour. Envoyez le nouveau lien à ' + v.name + ' :'), h('div', { class: 'link' }, OdinAuth.inviteLink(site, code)), h('div', { class: 'row' }, ...mailButtons(nv)));
+                    list(); renderMe();
+                  } catch (e) { fail(e); }
+                } }, 'Valider'), h('button', { onclick: () => out.replaceChildren() }, 'Annuler')));
+            } }, 'Projets…'),
+            live ? h('button', { onclick: async () => { if (!confirm('Révoquer l\'accès de ' + v.name + ' ?')) return; try { await admin.revoke(v.id); list(); renderMe(); } catch (e) { fail(e); } } }, 'Révoquer') : null,
+            live ? null : h('button', { onclick: async () => { if (!confirm('Retirer ' + v.name + ' de la liste ?')) return; try { await admin.remove(v.id); list(); renderMe(); } catch (e) { fail(e); } } }, 'Supprimer')));
+      };
+      const pn = field('Nom du projet (ex. Clarins)'), pr = field('Dépôt (luxmodernis/clarins)'), ps = field('Adresse du site (https://…)');
+      if (!projects.length) { pn.value = 'Beyond Watchselling'; pr.value = repo; ps.value = site; }
+      const plist = h('div');
+      const saveP = async (next) => { msg.textContent = 'Enregistrement…'; try { await admin.saveProjects(next); projects = next; msg.textContent = ''; sync(); drawP(); } catch (e) { fail(e); } };
+      const drawP = () => plist.replaceChildren(...(projects.length ? projects.map((x) => h('div', { class: 'card', style: 'grid-template-columns:1fr' },
+        h('div', {}, h('b', {}, x.name), ' · ' + x.repo + (x.site ? ' · ' + x.site : ''), x.repo === repo ? h('span', { class: 'tag st-approved' }, 'Actif') : null),
+        h('div', { class: 'row' },
+          x.repo === repo ? null : h('button', { onclick: () => { repo = x.repo; site = x.site || ''; issues = []; sync(); load(); drawP(); } }, 'Ouvrir'),
+          h('button', { onclick: () => { if (confirm('Retirer « ' + x.name + ' » de la liste ? Les commentaires GitHub ne sont pas supprimés.')) saveP(projects.filter((y) => y !== x)); } }, 'Retirer')))) : [h('div', { class: 'mut' }, 'Aucun projet enregistré.')]));
+      box.append(h('h3', {}, 'Projets'),
+        h('div', { class: 'mut' }, 'Chaque projet est un dépôt GitHub qui reçoit ses commentaires (ex. organisation luxmodernis). Le jeton robot doit avoir accès à chaque dépôt ajouté. Le sélecteur en haut permet de passer de l\'un à l\'autre.'),
+        plist, h('div', { class: 'row' }, pn, pr, ps),
+        h('button', { class: 'pri', onclick: () => {
+          const n = pn.value.trim(), r = pr.value.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '');
+          if (!n || !/^[\w.-]+\/[\w.-]+$/.test(r)) return fail(new Error('Indiquez un nom et un dépôt au format organisation/dépôt.'));
+          if (projects.some((x) => x.repo === r)) return fail(new Error('Ce dépôt est déjà dans la liste.'));
+          saveP([...projects, { name: n.slice(0, 40), repo: r, site: ps.value.trim() }]); pn.value = pr.value = ps.value = '';
+        } }, 'Ajouter le projet'),
+        h('h3', {}, 'Inviter quelqu\'un'),
         h('div', { class: 'row' }, name, mail),
+        h('div', { class: 'mut' }, 'Projets accessibles (rien de coché = tous) :'), projPick,
         h('div', { class: 'row' }, role, days),
         h('button', { class: 'pri', onclick: async () => {
           if (!name.value.trim()) return fail(new Error('Indiquez un nom.'));
@@ -541,7 +626,7 @@
           if (em && !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(em)) return fail(new Error('Adresse e-mail invalide.'));
           if (!site) return fail(new Error('Renseignez d\'abord l\'adresse du site en haut.'));
           try {
-            const code = await admin.invite({ name: name.value.trim().slice(0, 40), role: role.value, days: +days.value, email: em });
+            const code = await admin.invite({ name: name.value.trim().slice(0, 40), role: role.value, days: +days.value, email: em, projects: projPick.get() });
             const v = admin.invites[admin.invites.length - 1];
             const l1 = OdinAuth.inviteLink(site, code), l2 = OdinAuth.inviteLink(location.origin + location.pathname, code).replace('?odin=1', '');
             out.replaceChildren(
@@ -552,11 +637,11 @@
             name.value = ''; mail.value = ''; msg.textContent = ''; list(); renderMe();
           } catch (e) { fail(e); }
         } }, 'Créer l\'invitation'), out, msg,
-        h('h3', {}, 'Invitations émises'), tbl,
+        h('h3', {}, 'Invitations émises'), filt, tbl,
         h('div', { class: 'row' },
           h('button', { onclick: () => { const a = h('a', { href: URL.createObjectURL(new Blob([OdinAuth.exportBox()], { type: 'application/json' })), download: 'odin-cle-admin.json' }); a.click(); } }, 'Sauvegarder la clé admin'),
           h('button', { onclick: () => { admin = null; show(); } }, 'Verrouiller')));
-      list();
+      list(); drawP();
     }
     main.replaceChildren(box);
   }
@@ -565,7 +650,7 @@
     const inv = /odin-invite=[\w.\-]+/.exec(location.hash);
     if (inv) { history.replaceState(null, '', location.pathname); try { auth = await OdinAuth.login(inv[0]); } catch (e) { alert(e.message); } }
     else auth = await OdinAuth.current();
-    sync();
+    await loadProjects(); enforce(); sync();
     if (view !== 'overview') show();
     load();
   })();

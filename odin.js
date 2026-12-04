@@ -206,7 +206,7 @@
       h('button', { class: mode === 'comment' ? 'on' : '', onclick: () => setMode(mode === 'comment' ? 'view' : 'comment') },
         mode === 'comment' ? 'Cliquez sur la page…' : 'Commenter'),
       h('button', { class: panelOpen ? 'on' : '', onclick: () => { panelOpen = !panelOpen; render(); } }, `Liste (${openCount})`),
-      HUB && window.top === window ? h('button', { onclick: () => open(HUB + '#view=split&site=' + encodeURIComponent(location.origin + location.pathname), '_blank') }, 'Affichage') : null,
+      HUB && window.top === window ? h('button', { onclick: () => open(HUB + '#view=split&repo=' + encodeURIComponent(REPO) + '&site=' + encodeURIComponent(location.origin + location.pathname) + (auth && OdinAuth.code() ? '&odin-invite=' + OdinAuth.code() : ''), '_blank') }, 'Affichage') : null,
       h('button', { onclick: loginCard }, auth ? auth.name : 'Connexion'),
       h('button', { class: 'ghost', title: 'Désactiver Odin', onclick: () => { location.search = (() => { const u = new URLSearchParams(location.search); u.set('odin', 'off'); return u.toString(); })(); } }, '✕')));
     if (panelOpen) layer.append(drawer());
@@ -257,6 +257,7 @@
       popup = { el: cardAt({ x: innerWidth / 2 - 160, y: innerHeight - 200 },
         h('h4', {}, 'Connecté à Odin : ' + auth.name),
         h('div', { class: 'muted' }, auth.role === 'admin' ? 'Administrateur' : 'Relecteur'),
+        ...(myProjects.length > 1 ? [h('div', { class: 'muted' }, 'Vos projets :'), ...myProjects.map((x) => h('div', { class: 'row' }, h('button', { disabled: x.repo === REPO, onclick: () => open(OdinAuth.inviteLink(x.site, OdinAuth.code()), '_blank') }, x.name + (x.repo === REPO ? ' (ici)' : ''))))] : []),
         h('div', { class: 'row' }, h('button', { onclick: () => { auth = null; OdinAuth.logout(); popup = null; render(); } }, 'Se déconnecter'),
           h('button', { onclick: () => { popup = null; render(); } }, 'Fermer'))) };
       return render();
@@ -271,8 +272,15 @@
         h('button', { onclick: () => { popup = null; render(); } }, 'Annuler'))) };
     render();
   }
+  // Projets de l'invité (avec adresse de site), pour passer de l'un à l'autre.
+  let myProjects = [];
+  async function checkAccess() {
+    if (!auth) return;
+    try { const all = await OdinAuth.projects(); myProjects = all.filter((x) => x.site && (!auth.projects || auth.projects.includes(x.repo))); } catch (_) {}
+    if (auth.projects && !auth.projects.includes(REPO)) { toast('Votre invitation ne donne pas accès à ce projet.'); auth = null; render(); }
+  }
   async function signIn(str) {
-    try { auth = await OdinAuth.login(str); popup = null; toast('Bienvenue ' + auth.name); render(); load(); }
+    try { auth = await OdinAuth.login(str); await checkAccess(); if (auth) toast('Bienvenue ' + auth.name); popup = null; render(); load(); }
     catch (e) { toast(e.message); }
   }
 
@@ -429,13 +437,13 @@
     document.body.append(host); render();
     if (window.parent !== window) parent.postMessage({ odin: 'ready' }, '*');
     if (EMBED) return;                                           // le hub envoie session et commentaires
-    try { await loadScript(new URL('odin-auth.js?v=4', script.src).href); } catch (_) { toast('Connexion Odin indisponible.'); load(); return; }
+    try { await loadScript(new URL('odin-auth.js?v=7', script.src).href); } catch (_) { toast('Connexion Odin indisponible.'); load(); return; }
     const inv = /odin-invite=[\w.\-]+/.exec(location.hash);
     if (inv) {
       history.replaceState(null, '', location.pathname + location.search);
       await signIn(inv[0]);
     } else {
-      auth = await OdinAuth.current();
+      auth = await OdinAuth.current(); await checkAccess();
       if (!auth && OdinAuth.lastError) toast(OdinAuth.lastError);
       render();
     }
