@@ -495,7 +495,7 @@
     } else if (!admin) {
       const pw = field('Mot de passe admin', 'password');
       box.append(h('h3', {}, 'Espace administrateur'), pw,
-        h('button', { class: 'pri', onclick: async () => { try { admin = await OdinAuth.unlock(pw.value); show(); load(); } catch (e) { fail(e); } } }, 'Déverrouiller'), msg);
+        h('button', { class: 'pri', onclick: async () => { try { admin = await OdinAuth.unlock(pw.value); view = 'overview'; show(); load(); } catch (e) { fail(e); } } }, 'Déverrouiller'), msg);
     } else {
       const name = field('Nom affiché (ex. Camille)');
       const mail = field('E-mail du destinataire', 'email');
