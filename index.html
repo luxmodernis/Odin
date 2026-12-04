@@ -78,7 +78,7 @@
   <select id="proj" title="Projet relu"></select>
   <input id="repo" size="22" placeholder="organisation/dépôt" title="Dépôt GitHub qui stocke les commentaires">
   <input id="site" size="34" placeholder="https://votre-site.fr/" title="Adresse du site à relire">
-  <nav><button data-view="overview">Tableau de bord</button><button data-view="split">Affichage</button></nav>
+  <nav><button data-view="overview">Tableau de bord</button><button data-view="split">Affichage</button><button id="full" title="Ouvrir le site en plein écran, avec la barre Odin">Plein écran</button></nav>
   <div id="right"><span id="chips"></span><button id="me" class="pri"></button><div id="menu" hidden></div></div>
 </header>
 <main id="main"></main>
@@ -135,7 +135,7 @@
     store.set('odin-repo', repo); store.set('odin-site', site);
     const p = new URLSearchParams({ view, repo, ...(site ? { site } : {}) });
     history.replaceState(null, '', '#' + p);
-    document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
+    document.querySelectorAll('nav button[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
     renderMe();
     $('#repo').value = repo; $('#site').value = site;
     const sel = $('#proj'), cur = projects.findIndex((x) => x.repo === repo);
@@ -430,7 +430,20 @@
 
   // ---- Navigation ----
   function show() { sync(); view === 'split' ? split() : view === 'admin' ? adminView() : overview(); }
-  document.querySelectorAll('nav button').forEach((b) => b.onclick = () => { view = b.dataset.view; show(); });
+  document.querySelectorAll('nav button[data-view]').forEach((b) => b.onclick = () => { view = b.dataset.view; show(); });
+  // Plein écran : retour sur le site lui-même (barre Odin en bas), session transmise.
+  // Admin sans lien d'invitation : une invitation « Admin » (30 jours) est créée une fois et réutilisée.
+  $('#full').onclick = async () => {
+    if (!site) { alert('Renseignez d\'abord l\'adresse du site.'); return; }
+    let code = auth ? OdinAuth.code() : '';
+    try {
+      if (!code && admin) {
+        const old = admin.invites.find((v) => v.role === 'admin' && v.name === 'Admin' && !v.revoked && v.exp > Date.now() + 864e5 && v.code);
+        code = old ? old.code : await admin.invite({ name: 'Admin', role: 'admin', days: 30, email: '' });
+      }
+    } catch (e) { alert(e.message); return; }
+    location.href = code ? OdinAuth.inviteLink(site, code) : (() => { const u = new URL(site); u.searchParams.set('odin', '1'); return u.href; })();
+  };
   $('#proj').onchange = (e) => {
     const x = vis()[+e.target.value];
     if (!x) { if (!allowed()) $('#repo').focus(); return; }
